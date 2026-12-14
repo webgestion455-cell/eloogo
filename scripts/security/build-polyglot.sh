@@ -3,6 +3,35 @@ set -euo pipefail
 
 bun install --frozen-lockfile
 
+# Install Erlang and a matching precompiled Elixir toolchain in Cloudflare Workers Builds.
+if ! command -v mix >/dev/null 2>&1 || ! mix --version 2>/dev/null | grep -Eq '1\.(17|18|19)'; then
+  if command -v apt-get >/dev/null 2>&1; then
+    if [ "$(id -u)" -eq 0 ]; then
+      apt-get update
+      apt-get install -y erlang-base erlang-dev erlang-crypto erlang-inets erlang-ssl erlang-parsetools erlang-tools unzip
+    elif command -v sudo >/dev/null 2>&1; then
+      sudo -n apt-get update
+      sudo -n apt-get install -y erlang-base erlang-dev erlang-crypto erlang-inets erlang-ssl erlang-parsetools erlang-tools unzip
+    else
+      echo "Elixir build requires Erlang packages; package installation privileges are unavailable."
+      exit 1
+    fi
+  else
+    echo "Elixir build requires an Erlang-enabled build image."
+    exit 1
+  fi
+
+  OTP_RELEASE="$(erl -noshell -eval 'io:format("~s", [erlang:system_info(otp_release)]), halt().' | tr -d '\r\n')"
+  ELIXIR_VERSION="1.19.4"
+  mkdir -p "$HOME/.local/elixir"
+  curl -fsSL "https://github.com/elixir-lang/elixir/releases/download/v${ELIXIR_VERSION}/elixir-otp-${OTP_RELEASE}.zip" -o /tmp/elixir.zip
+  unzip -q -o /tmp/elixir.zip -d "$HOME/.local/elixir"
+  export PATH="$HOME/.local/elixir/bin:$PATH"
+fi
+
+mix --version
+(cd services/eloogo-elixir && mix local.hex --force && MIX_ENV=prod mix deps.get && MIX_ENV=prod mix beamflare.build)
+
 mkdir -p "$HOME/.local"
 curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz -o /tmp/go1.24.0.linux-amd64.tar.gz
 tar -C "$HOME/.local" -xzf /tmp/go1.24.0.linux-amd64.tar.gz
@@ -40,5 +69,5 @@ gnatprove -P ada/secure-invariants/eloogo_secure_invariants.gpr --mode=prove --l
 uv run --no-project --python 3.13 --with workers-py pywrangler --version
 
 bun run build
-bunx tsc --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --skipLibCheck --strict src/lib/server/runtime-bindings.ts src/lib/server/distributed-jobs.ts src/lib/server/fraud-assessment.server.ts
+bunx tsc --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --skipLibCheck --strict src/lib/server/runtime-bindings.ts src/lib/server/elixir-events.ts src/lib/server/distributed-jobs.ts src/lib/server/fraud-assessment.server.ts
 bun run test

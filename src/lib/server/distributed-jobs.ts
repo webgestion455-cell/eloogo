@@ -1,3 +1,4 @@
+import { prepareElixirEvent } from "./elixir-events";
 import { getRuntimeService } from "./runtime-bindings";
 
 export type DistributedTaskType =
@@ -6,13 +7,15 @@ export type DistributedTaskType =
   | "delivery.quote.refresh"
   | "notification.dispatch";
 
-/** Ask the Go service to validate and deterministically identify a distributed job. */
+/** Validate the event envelope in Elixir, then derive its deterministic job ID in Go. */
 export async function prepareDistributedJob(input: {
   taskType: DistributedTaskType;
   actorScope: string;
   idempotencyKey: string;
   payloadDigest: string;
 }): Promise<{ jobId: string }> {
+  await prepareElixirEvent(input);
+
   const service = getRuntimeService("DISTRIBUTED_ENGINE");
   if (!service) throw new Error("DISTRIBUTED_ENGINE_UNAVAILABLE");
 

@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "eloogo-elixir",
+  "main": "_build/beamflare/worker/index.mjs",
+  "compatibility_date": "2026-12-14",
+  "workers_dev": false,
+  "preview_urls": false,
+  "rules": [
+    { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/*.avm"], "fallthrough": false }
+  ],
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}
