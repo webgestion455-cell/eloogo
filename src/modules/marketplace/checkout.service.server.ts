@@ -6,6 +6,8 @@ import {trustedAppOrigin} from "@/lib/trusted-origin.server";
 import {visibleMethods} from "@/lib/payment-visibility.server";
 import {evaluateSecureAuthorization,evaluateSecureIdempotency} from "@/lib/server/secure-core";
 import {recordSecureAuditEvent} from "@/lib/server/security-audit";
+import {prepareDistributedJob} from "@/lib/server/distributed-jobs";
+import {assessMarketplaceFraud,attachFraudAssessmentToOrder} from "@/lib/server/fraud-assessment.server";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function identity(request:Request,db:SupabaseClient<any>){
  const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
@@ -92,12 +94,46 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  cartQuery=buyer.buyerId?cartQuery.eq("buyer_user_id",buyer.buyerId):cartQuery.eq("guest_session_hash",buyer.guestHash);
  const {data:cart,error:cartError}=await cartQuery.maybeSingle();
  if(cartError)throw new Error("MARKETPLACE_CART_LOOKUP_FAILED");if(!cart)throw new Error("MARKETPLACE_CART_EMPTY");if(cart.currency!==v.currency)throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");
- const {data:items,error:itemError}=await db.from("mp_cart_items").select("id,quantity").eq("cart_id",cart.id);
+ const {data:items,error:itemError}=await db.from("mp_cart_items").select("id,quantity,variant_id").eq("cart_id",cart.id);
  if(itemError)throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");if(!items?.length)throw new Error("MARKETPLACE_CART_EMPTY");
  const shippingDistancesKm=await resolveMarketplaceShippingDistances(db,cart.id,{latitude:v.shippingAddress.latitude,longitude:v.shippingAddress.longitude});
-  const address=buyer.guestHash?{...v.shippingAddress,guestTokenHash:buyer.guestHash,shippingDistancesKm,secureRequestDigest:requestDigest}:{...v.shippingAddress,shippingDistancesKm,secureRequestDigest:requestDigest};
+ const variantIds=[...new Set(items.map((line:any)=>line.variant_id).filter(Boolean))];
+ const {data:variants,error:variantError}=await db.from("mp_product_variants").select("id,price_minor").in("id",variantIds);
+ if(variantError||!variants?.length)throw new Error("MARKETPLACE_CART_PRICING_LOOKUP_FAILED");
+ const prices=new Map(variants.map((variant:any)=>[variant.id,Number(variant.price_minor)]));
+ let amountMinor=0;
+ let itemQuantity=0;
+ for(const line of items){
+  const unitPrice=prices.get(line.variant_id);
+  if(!Number.isSafeInteger(unitPrice)||unitPrice<0||!Number.isSafeInteger(line.quantity)||line.quantity<1)throw new Error("MARKETPLACE_CART_PRICING_INVALID");
+  const lineTotal=unitPrice*line.quantity;
+  if(!Number.isSafeInteger(lineTotal)||!Number.isSafeInteger(amountMinor+lineTotal))throw new Error("MARKETPLACE_CART_TOTAL_UNSAFE");
+  amountMinor+=lineTotal;
+  itemQuantity+=line.quantity;
+ }
+ const velocitySince=new Date(Date.now()-24*60*60*1000).toISOString();
+ let velocityQuery=db.from("mp_orders").select("id",{count:"exact",head:true}).gte("created_at",velocitySince);
+ velocityQuery=buyer.buyerId?velocityQuery.eq("buyer_user_id",buyer.buyerId):velocityQuery.eq("guest_access_token_hash",buyer.guestHash);
+ const {count:orders24h,error:velocityError}=await velocityQuery;
+ if(velocityError)throw new Error("MARKETPLACE_FRAUD_VELOCITY_LOOKUP_FAILED");
+ const distributedJob=await prepareDistributedJob({
+  taskType:"marketplace.checkout",
+  tenantScope:buyer.buyerId??("guest:"+buyer.guestHash),
+  idempotencyKey:v.idempotencyKey,
+  payloadDigest:requestDigest
+ });
+ const fraudAssessment=await assessMarketplaceFraud(db,buyer,requestDigest,{
+  amount_minor:amountMinor,
+  quantity:itemQuantity,
+  seller_count:Object.keys(shippingDistancesKm).length,
+  orders_24h:orders24h??0,
+  is_guest:!buyer.buyerId,
+  country_code:v.shippingAddress.countryCode
+ });
+ const address=buyer.guestHash?{...v.shippingAddress,guestTokenHash:buyer.guestHash,shippingDistancesKm,secureRequestDigest:requestDigest,distributedJobId:distributedJob.jobId}:{...v.shippingAddress,shippingDistancesKm,secureRequestDigest:requestDigest,distributedJobId:distributedJob.jobId};
  const {data:order,error:rpcError}=await db.rpc("mp_create_checkout_order",{p_buyer_user_id:buyer.buyerId,p_buyer_email:v.buyerEmail,p_cart_id:cart.id,p_currency:v.currency,p_idempotency_key:v.idempotencyKey,p_shipping_address:address,p_payment_provider:"fedapay"});
  if(rpcError||!order){const message=rpcError?.message||"";if(message.includes("guest_access"))throw new Error("MARKETPLACE_GUEST_TOKEN_REQUIRED");if(message.includes("commission"))throw new Error("MARKETPLACE_COMMISSION_NOT_CONFIGURED");if(message.includes("shipping_rate"))throw new Error("MARKETPLACE_SHIPPING_RATE_MISSING");if(message.includes("shipping_origin"))throw new Error("MARKETPLACE_SHIPPING_ORIGIN_MISSING");if(message.includes("shipping_destination"))throw new Error("MARKETPLACE_SHIPPING_DESTINATION_INVALID");if(message.includes("shipping_route"))throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");if(message.includes("stock"))throw new Error("MARKETPLACE_INSUFFICIENT_STOCK");if(message.includes("country"))throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");if(message.includes("currency"))throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");console.error("[marketplace/checkout] order transaction failed",rpcError);throw new Error("MARKETPLACE_CHECKOUT_FAILED");}
+ await attachFraudAssessmentToOrder(db,fraudAssessment.id,order.order_id);
  if(order.status==="paid")return {order_id:order.order_id,order_number:order.order_number,status:order.status,grand_total_minor:order.grand_total_minor,currency:order.currency,payment_provider:"fedapay",checkout_url:null};
  if(order.status!=="pending_payment")throw new Error("MARKETPLACE_ORDER_NOT_PAYABLE");
  if(!Number.isSafeInteger(Number(order.grand_total_minor)))throw new Error("MARKETPLACE_ORDER_TOTAL_UNSAFE");
