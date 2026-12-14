@@ -14,14 +14,16 @@ const STATIC_PUBLIC_PATHS = [
   "/marketplace",
 ] as const;
 
+const XML_ENTITIES: Record<string, string> = {
+  "<": "&lt;",
+  ">": "&gt;",
+  "&": "&amp;",
+  "'": "&apos;",
+  '"': "&quot;",
+};
+
 function escapeXml(value: string): string {
-  return value.replace(/[<>&'"]/g, (character) => ({
-    "<": "&lt;",
-    ">": "&gt;",
-    "&": "&amp;",
-    "'": "&apos;",
-    '"': "&quot;",
-  })[character]!);
+  return value.replace(/[<>&'"]/g, (character) => XML_ENTITIES[character] ?? character);
 }
 
 function publicSiteUrl(slug: string): string | null {
