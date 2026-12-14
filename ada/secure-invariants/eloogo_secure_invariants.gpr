@@ -1,0 +1,7 @@
+project ElooGo_Secure_Invariants is
+   for Source_Dirs use (".");
+   for Object_Dir use "obj";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatf");
+   end Compiler;
+end ElooGo_Secure_Invariants;
