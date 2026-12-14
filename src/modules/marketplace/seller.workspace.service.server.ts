@@ -1,12 +1,14 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAuthenticatedSession } from "@/lib/server/authorization";
 
 function adminClient(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function authenticate(request:Request,db:SupabaseClient<any>){
  const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
  if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");
- const {data,error}=await db.auth.getUser(token);if(error||!data.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");
- return data.user.id;
+ const session=await authorizeAuthenticatedSession(db,token);
+ if(!session)throw new Error("MARKETPLACE_AUTH_INVALID");
+ return session.userId;
 }
 export async function getMarketplaceSellerWorkspace(request:Request){
  const db=await adminClient(),userId=await authenticate(request,db);
