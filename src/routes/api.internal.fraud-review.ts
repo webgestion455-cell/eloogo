@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { authorizePlatformAdmin } from "@/lib/server/authorization";
-import { recordSecureAuditEvent } from "@/lib/server/security-audit";
+import { validateSecureAuditEvent } from "@/lib/server/secure-core";
 
 const reviewSchema = z.object({
   assessmentId: z.string().uuid(),
@@ -16,7 +16,9 @@ async function requirePlatformAdmin(request: Request) {
   const db = supabaseAdmin as any;
   const actorId = await authorizePlatformAdmin(db, token);
   if (!actorId) throw new Error("FRAUD_REVIEW_FORBIDDEN");
-  return { db, actorId };
+  const { data: claimsData, error: claimsError } = await db.auth.getClaims(token);
+  if (claimsError || claimsData?.claims?.aal !== "aal2") throw new Error("FRAUD_REVIEW_FORBIDDEN");
+  return { db, actorId, aal: claimsData.claims.aal as string };
 }
 
 export const Route = createFileRoute("/api/internal/fraud-review")({
@@ -41,31 +43,37 @@ export const Route = createFileRoute("/api/internal/fraud-review")({
       },
       POST: async ({ request }) => {
         try {
-          const { db, actorId } = await requirePlatformAdmin(request);
+          const { db, actorId, aal } = await requirePlatformAdmin(request);
           const body = reviewSchema.parse(await request.json());
-          const { data, error } = await db
-            .from("fraud_assessments")
-            .update({
-              decision: body.decision,
-              reviewed_by: actorId,
-              reviewed_at: new Date().toISOString(),
-              review_reason: body.reason,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", body.assessmentId)
-            .eq("decision", "review_required")
-            .select("id,decision,risk_score")
-            .maybeSingle();
-          if (error) throw new Error("FRAUD_REVIEW_UPDATE_FAILED");
-          if (!data) return Response.json({ error: "FRAUD_ASSESSMENT_ALREADY_RESOLVED" }, { status: 409 });
-          await recordSecureAuditEvent({
+          const occurredAt = Date.now();
+          const event = {
+            event_id: crypto.randomUUID(),
             actor_id: actorId,
+            tenant_id: "platform",
             action: "fraud.assessment.reviewed",
             target_type: "fraud_assessment",
             target_id: body.assessmentId,
-            outcome: "success",
-            policy_code: body.decision,
+            occurred_at: occurredAt,
+            outcome: "success" as const,
+          };
+          const validation = validateSecureAuditEvent(event);
+          if (!validation.valid) throw new Error("FRAUD_REVIEW_AUDIT_INVALID");
+          const { data, error } = await db.rpc("resolve_fraud_assessment", {
+            p_assessment_id: body.assessmentId,
+            p_actor_id: actorId,
+            p_aal: aal,
+            p_decision: body.decision,
+            p_reason: body.reason,
+            p_event_id: event.event_id,
+            p_occurred_at: new Date(occurredAt).toISOString(),
+            p_policy_code: body.decision,
           });
+          if (error) {
+            if (error.message?.includes("already_resolved")) {
+              return Response.json({ error: "FRAUD_ASSESSMENT_ALREADY_RESOLVED" }, { status: 409 });
+            }
+            throw new Error("FRAUD_REVIEW_TRANSACTION_FAILED");
+          }
           return Response.json({ assessment: data }, { headers: { "Cache-Control": "no-store" } });
         } catch (error) {
           const code = error instanceof Error ? error.message : "FRAUD_REVIEW_FAILED";
