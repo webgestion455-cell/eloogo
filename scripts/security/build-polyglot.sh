@@ -18,6 +18,9 @@ export PATH="$HOME/.alire/bin:$PATH"
 
 uv python install 3.13
 
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target wasm32-unknown-unknown
+export PATH="$HOME/.cargo/bin:$PATH"
+
 cargo test --manifest-path crates/eloogo-secure-core/Cargo.toml
 cargo install wasm-pack --locked
 bun run secure-core:build:wasm
