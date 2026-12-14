@@ -11,6 +11,7 @@ const files = {
   fraud: "src/lib/server/fraud-assessment.server.ts",
   reviewRoute: "src/routes/api.internal.fraud-review.ts",
   migration: "supabase/migrations/20261214103000_polyglot_fraud_assessments.sql",
+  reviewMigration: "supabase/migrations/20261214104500_atomic_fraud_assessment_review.sql",
   docs: "docs/architecture/eloogo-polyglot-runtime.md",
 };
 
@@ -38,7 +39,11 @@ const requirements = [
   ["fraud", "MARKETPLACE_FRAUD_REVIEW_REQUIRED"],
   ["fraud", "assessment_key"],
   ["reviewRoute", "authorizePlatformAdmin"],
-  ["reviewRoute", "recordSecureAuditEvent"],
+  ["reviewRoute", "validateSecureAuditEvent"],
+  ["reviewRoute", \"resolve_fraud_assessment\"],
+  ["reviewMigration", "security definer"],
+  ["reviewMigration", "insert into public.secure_core_audit_events"],
+  ["reviewMigration", "grant execute"],
   ["migration", "enable row level security"],
   ["migration", "force row level security"],
   ["migration", "risk_score between 0 and 100"],
