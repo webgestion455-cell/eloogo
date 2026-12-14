@@ -23,7 +23,7 @@ cargo install wasm-pack --locked
 bun run secure-core:build:wasm
 bun run security:check
 
-uv run --no-project --python 3.13 python -m unittest discover -s services/fraud-python/tests
+(cd services/fraud-python && PYTHONPATH=src uv run --no-project --python 3.13 python -m unittest discover -s tests && uv run --no-project --python 3.13 --with workers-py pywrangler --version)
 
 cd services/distributed-go
 go mod tidy
