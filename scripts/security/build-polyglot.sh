@@ -8,33 +8,42 @@ export ELIXIR_ERL_OPTIONS="+fnu"
 
 bun install --frozen-lockfile
 
-# Build a user-local Erlang/Elixir toolchain: Cloudflare's build image is
-# intentionally unprivileged, so no apt install or external hosting is needed.
-if ! command -v mix >/dev/null 2>&1 || ! mix --version 2>/dev/null | grep -Eq '1\.(17|18|19)'; then
-  mkdir -p "$HOME/.local/bin"
-  curl -fsSL https://raw.githubusercontent.com/kerl/kerl/master/kerl -o "$HOME/.local/bin/kerl"
-  chmod +x "$HOME/.local/bin/kerl"
-  export PATH="$HOME/.local/bin:$PATH"
-  export KERL_CONFIGURE_OPTIONS="--without-javac --without-wx --without-odbc --without-debugger --without-observer --without-megaco --without-ssh --without-diameter --without-snmp --without-eldap --without-ftp --without-tftp"
-  export KERL_BUILD_DOCS=no
-  kerl build 26.2.5.5 26.2.5.5
-  kerl install 26.2.5.5 "$HOME/.local/otp"
-  # Kerl's activation script expects unset variables to be permitted.
-  set +u
-  source "$HOME/.local/otp/activate"
-  set -u
+if [[ "${ELOOGO_SKIP_ELIXIR_BUILD:-0}" == "1" ]]; then
+  echo "Skipping Elixir compilation in the main Worker build; eloogo-elixir has its own deployment pipeline."
+else
+  # Build a user-local Erlang/Elixir toolchain: Cloudflare's build image is
+  # intentionally unprivileged, so no apt install or external hosting is needed.
+  if ! command -v mix >/dev/null 2>&1 || ! mix --version 2>/dev/null | grep -Eq '1\.(17|18|19)'; then
+    mkdir -p "$HOME/.local/bin"
+    curl -fsSL https://raw.githubusercontent.com/kerl/kerl/master/kerl -o "$HOME/.local/bin/kerl"
+    chmod +x "$HOME/.local/bin/kerl"
+    export PATH="$HOME/.local/bin:$PATH"
+    export KERL_CONFIGURE_OPTIONS="--without-javac --without-wx --without-odbc --without-debugger --without-observer --without-megaco --without-ssh --without-diameter --without-snmp --without-eldap --without-ftp --without-tftp"
+    export KERL_BUILD_DOCS=no
+    kerl build 26.2.5.5 26.2.5.5
+    kerl install 26.2.5.5 "$HOME/.local/otp"
+    # Kerl's activation script expects unset variables to be permitted.
+    set +u
+    source "$HOME/.local/otp/activate"
+    set -u
+  
+    ELIXIR_VERSION="1.17.3"
+    mkdir -p "$HOME/.local/elixir"
+    curl -fsSL "https://github.com/elixir-lang/elixir/releases/download/v${ELIXIR_VERSION}/elixir-otp-26.zip" -o /tmp/elixir.zip
+    unzip -q -o /tmp/elixir.zip -d "$HOME/.local/elixir"
+    export PATH="$HOME/.local/elixir/bin:$PATH"
+  fi
+  
+  mix --version
+  (cd services/eloogo-elixir && mix local.hex --force && MIX_ENV=prod mix deps.get)
+  python3 scripts/security/patch-beamflare.py
+  (cd services/eloogo-elixir && MIX_ENV=prod mix deps.compile beamflare --force && MIX_ENV=prod mix beamflare.build)
 
-  ELIXIR_VERSION="1.17.3"
-  mkdir -p "$HOME/.local/elixir"
-  curl -fsSL "https://github.com/elixir-lang/elixir/releases/download/v${ELIXIR_VERSION}/elixir-otp-26.zip" -o /tmp/elixir.zip
-  unzip -q -o /tmp/elixir.zip -d "$HOME/.local/elixir"
-  export PATH="$HOME/.local/elixir/bin:$PATH"
+  if [[ "${ELOOGO_BUILD_ELIXIR_ONLY:-0}" == "1" ]]; then
+    echo "Elixir-only build completed; handing off to the eloogo-elixir deployment."
+    exit 0
+  fi
 fi
-
-mix --version
-(cd services/eloogo-elixir && mix local.hex --force && MIX_ENV=prod mix deps.get)
-python3 scripts/security/patch-beamflare.py
-(cd services/eloogo-elixir && MIX_ENV=prod mix deps.compile beamflare --force && MIX_ENV=prod mix beamflare.build)
 
 mkdir -p "$HOME/.local"
 curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz -o /tmp/go1.24.0.linux-amd64.tar.gz
