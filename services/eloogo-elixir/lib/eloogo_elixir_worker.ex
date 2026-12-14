@@ -72,11 +72,16 @@ defmodule ElooGoElixirWorker do
     end
   end
 
-  defp valid_digest?(value) do
-    byte_size(value) == 64 and value == String.downcase(value) and
-      case Integer.parse(value, 16) do
-        {_number, ""} -> true
-        _ -> false
-      end
+  defp valid_digest?(value) when is_binary(value) do
+    byte_size(value) == 64 and lowercase_hex?(value)
   end
+
+  defp valid_digest?(_), do: false
+
+  defp lowercase_hex?(<<>>), do: true
+  defp lowercase_hex?(<<char, rest::binary>>)
+       when char in ?0..?9 or char in ?a..?f do
+    lowercase_hex?(rest)
+  end
+  defp lowercase_hex?(_), do: false
 end
