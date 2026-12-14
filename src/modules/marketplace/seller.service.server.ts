@@ -14,7 +14,7 @@ const sellerRegistrationSchema = z.object({
 export type SellerRegistrationInput = z.input<typeof sellerRegistrationSchema>;
 
 function readBearerToken(request: Request): string {
-  const match = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
+  const match = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
   if (!match?.[1]) throw new Error("MARKETPLACE_AUTH_REQUIRED");
   return match[1];
 }
