@@ -27,12 +27,11 @@ create table if not exists public.fraud_assessments (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint fraud_assessment_review_consistency check (
-    (decision in ('approved', 'blocked') and reviewed_by is not null and reviewed_at is not null)
+    (decision in ('approved', 'blocked') and reviewed_at is not null)
     or (decision in ('allow', 'review_required') and reviewed_by is null and reviewed_at is null)
   ),
-  constraint fraud_assessment_actor_consistency check (
-    (buyer_user_id is not null and guest_session_hash is null)
-    or (buyer_user_id is null and guest_session_hash is not null)
+  constraint fraud_assessment_actor_exclusivity check (
+    not (buyer_user_id is not null and guest_session_hash is not null)
   )
 );
 
