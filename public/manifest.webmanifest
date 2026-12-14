@@ -1,9 +1,11 @@
 {
+  "id": "/",
   "name": "ElooGo",
   "short_name": "ElooGo",
-  "description": "L'espace numérique de votre entreprise : site, dashboard et outils métier.",
+  "description": "La plateforme SaaS multi-secteurs pour créer et gérer le site public, le dashboard et les outils métier de votre entreprise.",
   "lang": "fr",
   "start_url": "/app",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",
   "theme_color": "#0a0a0a",
