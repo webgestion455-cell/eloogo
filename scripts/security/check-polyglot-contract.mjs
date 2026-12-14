@@ -22,7 +22,7 @@ const source = Object.fromEntries(
 
 const requirements = [
   ["goEntry", "workers.Serve(nil)"],
-  ["go", "/v1/jobs/prepare"],
+  ["goEntry", "/v1/jobs/prepare"],
   ["go", "payload_digest"],
   ["go", "sha256.Sum256"],
   ["python", "score_transaction"],
