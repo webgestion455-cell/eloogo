@@ -12,7 +12,7 @@ import (
 
 type prepareRequest struct {
 	TaskType       string `json:"task_type"`
-	TenantScope    string `json:"tenant_scope"`
+	ActorScope    string `json:"actor_scope"`
 	IdempotencyKey string `json:"idempotency_key"`
 	PayloadDigest  string `json:"payload_digest"`
 }
@@ -56,8 +56,8 @@ func prepareJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !allowedTasks[input.TaskType] ||
-		strings.TrimSpace(input.TenantScope) == "" ||
-		len(input.TenantScope) > 128 ||
+		strings.TrimSpace(input.ActorScope) == "" ||
+		len(input.ActorScope) > 128 ||
 		!keyPattern.MatchString(input.IdempotencyKey) ||
 		!digestPattern.MatchString(input.PayloadDigest) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "job_policy_rejected"})
@@ -66,7 +66,7 @@ func prepareJob(w http.ResponseWriter, r *http.Request) {
 	canonical := strings.Join([]string{
 		"eloogo-job-v1",
 		input.TaskType,
-		input.TenantScope,
+		input.ActorScope,
 		input.IdempotencyKey,
 		input.PayloadDigest,
 	}, "\n")
