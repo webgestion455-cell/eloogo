@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { evaluateSecureAuthorization } from "./secure-core";
+import { recordSecureAuditEvent } from "./security-audit";
 
 type JwtClaims = {
   sub?: string;
@@ -21,9 +22,8 @@ function verifiedClaims(token: string): JwtClaims | null {
 }
 
 function assuranceLevel(claims: JwtClaims): number {
-  return claims.aal === "aal2" ||
-    claims.amr?.some((method) => method.method === "totp") === true ||
-    claims.amr_methods?.includes("totp") === true ? 2 : 1;
+  // AAL is authoritative; an AMR entry alone must never upgrade a session.
+  return claims.aal === "aal2" ? 2 : claims.aal === "aal1" ? 1 : 0;
 }
 
 /** Call only after Supabase Auth has verified this bearer token with getClaims/getUser. */
@@ -47,7 +47,12 @@ export async function authorizeTenantPermission(
 
   // The database RPC remains authoritative for live membership and permission
   // state. Rust independently applies the fail-closed policy to that result.
-  if (error || data !== true) return false;
+  if (error || data !== true) {
+    try {
+      await recordSecureAuditEvent({ actor_id: userId, tenant_id: tenantId, action: "authorization.tenant.denied", target_type: "tenant_permission", target_id: permission, outcome: "denied", policy_code: error ? "tenant_permission_lookup_failed" : "tenant_permission_not_granted" });
+    } catch (auditError) { console.error("[Secure Core] tenant denial audit failed", auditError); }
+    return false;
+  }
   const decision = evaluateSecureAuthorization({
     actor_id: userId,
     actor_tenant_id: tenantId,
@@ -58,6 +63,16 @@ export async function authorizeTenantPermission(
     aal: assuranceLevel(claims),
     require_aal2: false,
   });
+  if (!decision.allow) {
+    try {
+      await recordSecureAuditEvent({ actor_id: userId, tenant_id: tenantId, action: "authorization.tenant.denied", target_type: "tenant_permission", target_id: permission, outcome: "denied", policy_code: decision.code });
+    } catch (auditError) { console.error("[Secure Core] tenant denial audit failed", auditError); }
+  }
+  if (!decision.allow) {
+    try {
+      await recordSecureAuditEvent({ actor_id: userId, action: "authorization.platform_support.denied", target_type: "platform_permission", target_id: "platform.support", outcome: "denied", policy_code: decision.code });
+    } catch (auditError) { console.error("[Secure Core] platform denial audit failed", auditError); }
+  }
   return decision.allow;
 }
 
