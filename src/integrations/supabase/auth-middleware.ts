@@ -4,6 +4,7 @@ import { getRequest } from '@tanstack/react-start/server'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './types'
 import { evaluateSecureAuthorization } from '@/lib/server/secure-core'
+import { recordSecureAuditEvent } from '@/lib/server/security-audit'
 
 
 
@@ -116,6 +117,18 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
       require_aal2: false,
     });
     if (!sessionDecision.allow) {
+      try {
+        await recordSecureAuditEvent({
+          actor_id: data.claims.sub,
+          action: 'auth.session.denied',
+          target_type: 'session',
+          target_id: typeof data.claims.session_id === 'string' ? data.claims.session_id : data.claims.sub,
+          outcome: 'denied',
+          policy_code: sessionDecision.code,
+        });
+      } catch (auditError) {
+        console.error('[Secure Core] failed to persist denied-session audit event', auditError);
+      }
       throw new Error('Unauthorized: Secure Core rejected session');
     }
 
