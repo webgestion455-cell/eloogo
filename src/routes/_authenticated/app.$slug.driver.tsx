@@ -200,9 +200,11 @@ function Driver() {
                 <a
                   target="_blank"
                   rel="noreferrer"
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${o.dest_lat != null && o.dest_lng != null ? `${o.dest_lat},${o.dest_lng}` : encodeURIComponent(o.delivery_address ?? "")}${pos ? `&origin=${pos[0]},${pos[1]}` : o.driver_lat != null && o.driver_lng != null ? `&origin=${o.driver_lat},${o.driver_lng}` : ""}&travelmode=driving`}
+                  href={o.dest_lat != null && o.dest_lng != null
+                    ? `https://waze.com/ul?ll=${o.dest_lat},${o.dest_lng}&navigate=yes`
+                    : `https://waze.com/ul?q=${encodeURIComponent(o.delivery_address ?? "")}&navigate=yes`}
                 >
-                  <Navigation className="mr-2 h-4 w-4" />Ouvrir dans Google Maps
+                  <Navigation className="mr-2 h-4 w-4" />Naviguer avec Waze
                 </a>
               </Button>
               {view === "active" && (
