@@ -1,0 +1,8 @@
+{
+  "name": "eloogo-distributed-go",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "go run github.com/syumai/workers-go/cmd/workers-assets-gen -mode=go && GOOS=js GOARCH=wasm go build -trimpath -ldflags='-s -w' -o ./build/app.wasm ."
+  }
+}
