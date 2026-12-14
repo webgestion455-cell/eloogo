@@ -1,0 +1,59 @@
+import { readFileSync } from "node:fs";
+
+const files = {
+  go: "services/distributed-go/main.go",
+  python: "services/fraud-python/src/fraud_model.py",
+  pythonEntry: "services/fraud-python/src/entry.py",
+  adaSpec: "ada/secure-invariants/eloogo_financial_invariants.ads",
+  adaBody: "ada/secure-invariants/eloogo_financial_invariants.adb",
+  tsBindings: "src/lib/server/runtime-bindings.ts",
+  distributed: "src/lib/server/distributed-jobs.ts",
+  fraud: "src/lib/server/fraud-assessment.server.ts",
+  reviewRoute: "src/routes/api.internal.fraud-review.ts",
+  migration: "supabase/migrations/20261214103000_polyglot_fraud_assessments.sql",
+  docs: "docs/architecture/eloogo-polyglot-runtime.md",
+};
+
+const source = Object.fromEntries(
+  Object.entries(files).map(([key, path]) => [key, readFileSync(path, "utf8")]),
+);
+
+const requirements = [
+  ["go", "workers.Serve(nil)"],
+  ["go", "/v1/jobs/prepare"],
+  ["go", "payload_digest"],
+  ["go", "sha256.Sum256"],
+  ["python", "score_transaction"],
+  ["python", "MODEL_VERSION"],
+  ["python", "review_required"],
+  ["pythonEntry", "score_transaction"],
+  ["adaSpec", "pragma SPARK_Mode (On)"],
+  ["adaSpec", "Checked_Line_Total"],
+  ["adaSpec", "Checked_Add"],
+  ["adaBody", "return Unit_Price * Long_Long_Integer (Quantity)"],
+  ["adaBody", "return Left + Right"],
+  ["tsBindings", "DISTRIBUTED_ENGINE"],
+  ["tsBindings", "FRAUD_ENGINE"],
+  ["distributed", "DISTRIBUTED_ENGINE_UNAVAILABLE"],
+  ["fraud", "MARKETPLACE_FRAUD_REVIEW_REQUIRED"],
+  ["fraud", "assessment_key"],
+  ["reviewRoute", "authorizePlatformAdmin"],
+  ["reviewRoute", "recordSecureAuditEvent"],
+  ["migration", "enable row level security"],
+  ["migration", "force row level security"],
+  ["migration", "risk_score between 0 and 100"],
+  ["migration", "fraud_assessment_review_consistency"],
+  ["docs", "PostgreSQL"],
+];
+
+const missing = requirements.filter(([key, fragment]) =>
+  !source[key].toLowerCase().includes(fragment.toLowerCase()),
+);
+
+if (missing.length) {
+  console.error("ElooGo polyglot contract check failed:");
+  for (const [key, fragment] of missing) console.error(" - " + key + ": missing " + fragment);
+  process.exit(1);
+}
+
+console.log("ElooGo polyglot contract checks passed (" + requirements.length + " controls).");
