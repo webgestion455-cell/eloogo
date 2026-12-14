@@ -28,7 +28,7 @@ for (const file of bundles) {
   if (/new URL\([^)]*eloogo_secure_core_bg[^)]*import\.meta\.url/.test(source)) {
     throw new Error(`Secure-core WASM still resolves through import.meta.url in ${path.relative(root, file)}`);
   }
-  if (source.includes("secure-core.wasm?module")) compiledImport = true;
+  if (source.includes('from "../secure-core.wasm"') || source.includes('from "./secure-core.wasm"')) compiledImport = true;
 }
 
 if (!compiledImport) {
