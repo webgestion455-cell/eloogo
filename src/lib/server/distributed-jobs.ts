@@ -31,8 +31,9 @@ export async function prepareDistributedJob(input: {
   if (!response.ok) throw new Error("DISTRIBUTED_JOB_REJECTED");
 
   const result = (await response.json()) as { accepted?: boolean; job_id?: string };
-  if (result.accepted !== true || !/^[a-f0-9]{64}$/.test(result.job_id ?? "")) {
+  const jobId = result.job_id;
+  if (result.accepted !== true || typeof jobId !== "string" || !/^[a-f0-9]{64}$/.test(jobId)) {
     throw new Error("DISTRIBUTED_JOB_RESPONSE_INVALID");
   }
-  return { jobId: result.job_id };
+  return { jobId };
 }
