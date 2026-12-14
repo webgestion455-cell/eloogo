@@ -49,7 +49,7 @@ for (const file of bundles) {
 
   const relativeWasm = path.relative(path.dirname(file), wasmOutput).split(path.sep).join("/");
   const specifier = relativeWasm.startsWith(".") ? relativeWasm : `./${relativeWasm}`;
-  source = `import secureCoreWasmModule from ${JSON.stringify(specifier + "?module")};\n` + source;
+  source = `import secureCoreWasmModule from ${JSON.stringify(specifier)};\n` + source;
   await writeFile(file, source);
   patched++;
 }
