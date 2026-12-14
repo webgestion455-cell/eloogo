@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Beamflare's BEAM metadata scanner requires UTF-8 native name encoding.
+# Cloudflare's build image may default Erlang to latin1; force UTF-8 for
+# every Erlang/Elixir invocation before compiling the Beamflare worker.
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
+export ELIXIR_ERL_OPTIONS="+fnu"
+
 bun install --frozen-lockfile
 
 # Build a user-local Erlang/Elixir toolchain: Cloudflare's build image is
