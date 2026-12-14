@@ -99,9 +99,13 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  if(itemError)throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");if(!items?.length)throw new Error("MARKETPLACE_CART_EMPTY");
  const shippingDistancesKm=await resolveMarketplaceShippingDistances(db,cart.id,{latitude:v.shippingAddress.latitude,longitude:v.shippingAddress.longitude});
  const variantIds=[...new Set(items.map((line:any)=>line.variant_id).filter(Boolean))];
- const {data:variants,error:variantError}=await db.from("mp_product_variants").select("id,price_minor").in("id",variantIds);
+ const {data:variants,error:variantError}=await db.from("mp_product_variants").select("id,product_id,price_minor").in("id",variantIds);
  if(variantError||!variants?.length)throw new Error("MARKETPLACE_CART_PRICING_LOOKUP_FAILED");
- const prices=new Map(variants.map((variant:any)=>[variant.id,Number(variant.price_minor)]));
+ const productIds=[...new Set(variants.map((variant:any)=>variant.product_id))];
+ const {data:productPrices,error:productPriceError}=await db.from("mp_products").select("id,price_minor").in("id",productIds);
+ if(productPriceError||!productPrices?.length)throw new Error("MARKETPLACE_CART_PRICING_LOOKUP_FAILED");
+ const basePrices=new Map(productPrices.map((product:any)=>[product.id,Number(product.price_minor)]));
+ const prices=new Map(variants.map((variant:any)=>[variant.id,Number(variant.price_minor??basePrices.get(variant.product_id))]));
  let amountMinor=0;
  let itemQuantity=0;
  for(const line of items){
