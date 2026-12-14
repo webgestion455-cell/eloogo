@@ -41,7 +41,7 @@ const requirements = [
   ["fraud", "assessment_key"],
   ["reviewRoute", "authorizePlatformAdmin"],
   ["reviewRoute", "validateSecureAuditEvent"],
-  ["reviewRoute", \"resolve_fraud_assessment\"],
+  ["reviewRoute", "resolve_fraud_assessment"],
   ["reviewMigration", "security definer"],
   ["reviewMigration", "insert into public.secure_core_audit_events"],
   ["reviewMigration", "grant execute"],
