@@ -124,7 +124,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isPublicMarketingPage = ["/", "/secteurs", "/fonctionnalites", "/tarifs", "/contact", "/assistance", "/securite", "/privacy", "/terms", "/partenaires", "/carrieres", "/telecharger-mobile"].includes(pathname);
+  const isPublicMarketingPage = ["/", "/secteurs", "/fonctionnalites", "/tarifs", "/contact", "/assistance", "/securite", "/privacy", "/terms", "/partenaires", "/carrieres", "/telecharger-mobile", "/trust", "/status", "/a-propos"].includes(pathname) || pathname.startsWith("/developers");
 
   useEffect(() => {
     let reports = 0;
