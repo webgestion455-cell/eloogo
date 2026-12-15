@@ -36,10 +36,16 @@ function Home() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const marker = document.cookie.split("; ").some((part) => part === "eloogo_investrade_oauth=1");
-    const hasAuthResponse = /(?:^|[&#])access_token=/.test(window.location.hash) || /(?:^|[&#])error=/.test(window.location.hash);
-    if (!marker || !hasAuthResponse) return;
+    const params = new URLSearchParams(window.location.search);
+    const hasPkceCode = Boolean(params.get("code"));
+    const hasQueryError = Boolean(params.get("error") || params.get("error_description"));
+    const hasHashResponse = /(?:^|[&#])(?:access_token|refresh_token|error)=/.test(window.location.hash);
+    if (!marker || (!hasPkceCode && !hasQueryError && !hasHashResponse)) return;
+    // Supabase PKCE returns ?code=... while implicit/provider errors can arrive
+    // in the hash or query. Forward the complete callback to the dedicated
+    // InvesTrade client so it can exchange the code using its own verifier.
     document.cookie = "eloogo_investrade_oauth=; Domain=.eloogo.app; Path=/; Max-Age=0; SameSite=Lax; Secure";
-    window.location.replace("/investrade" + window.location.hash);
+    window.location.replace("/investrade" + window.location.search + window.location.hash);
   }, []);
 
   return (
