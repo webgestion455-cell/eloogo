@@ -192,7 +192,7 @@ async function handleRuntimeTelemetry(request: Request): Promise<Response> {
   }
 
   const route = typeof value.route === "string" ? value.route.slice(0, 220) : "";
-  if (!/^(?:rest\\/v1\\/[a-zA-Z0-9_]+|storage\\/v1\\/object\\/(?:public|sign|upload)\\/[a-zA-Z0-9_-]+)$/.test(route)) {
+  if (!/^(?:rest\/v1\/[a-zA-Z0-9_]+|storage\/v1\/object\/(?:public|sign|upload)\/[a-zA-Z0-9_-]+)$/.test(route)) {
     return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   const method = typeof value.method === "string" && /^(GET|POST|PUT|PATCH|DELETE|HEAD)$/i.test(value.method)
@@ -204,7 +204,7 @@ async function handleRuntimeTelemetry(request: Request): Promise<Response> {
 
   let actorId: string | null = null;
   let tenantId: string | null = null;
-  const token = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   const db = (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
   if (token) {
     try {
