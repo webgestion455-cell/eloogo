@@ -23,7 +23,7 @@ export function configureRuntimeBindings(env: unknown): void {
   }
 }
 
-export function getRuntimeService(name: RuntimeServiceName): ServiceBinding | null {
+export function getRuntimeService(name: RuntimeServiceName, context: { tenantId?: string | null; actorId?: string | null } = {}): ServiceBinding | null {
   const service = runtimeBindings?.[name];
   if (!service) return null;
   return {
@@ -35,6 +35,8 @@ export function getRuntimeService(name: RuntimeServiceName): ServiceBinding | nu
         response = await service.fetch(input, init);
       } catch (error) {
         await recordRuntimeEvent({
+          tenantId: context.tenantId,
+          actorId: context.actorId,
           category: "internal_service",
           action: "worker_service.fetch",
           targetType: "worker_service",
@@ -50,6 +52,8 @@ export function getRuntimeService(name: RuntimeServiceName): ServiceBinding | nu
         throw error;
       }
       await recordRuntimeEvent({
+        tenantId: context.tenantId,
+        actorId: context.actorId,
         category: "internal_service",
         action: "worker_service.fetch",
         targetType: "worker_service",
