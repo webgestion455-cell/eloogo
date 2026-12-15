@@ -7,13 +7,13 @@ import { getRuntimeService } from "@/lib/server/runtime-bindings";
 const requestSchema = z.object({
   tenantId: z.string().uuid().optional(),
   message: z.string().trim().min(1).max(2000),
-  context: z.enum(["general", "dashboard", "marketplace"]).default("general"),
+  context: z.enum(["general", "dashboard", "marketplace", "live_chat"]).default("general"),
 });
 
 async function handle(request: Request) {
   if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
   try {
-    const token = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+    const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
     if (!token) return Response.json({ error: "unauthorized" }, { status: 401 });
     const body = requestSchema.parse(await request.json());
     const db = supabaseAdmin as any;
