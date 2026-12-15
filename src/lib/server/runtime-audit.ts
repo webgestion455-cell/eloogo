@@ -60,6 +60,7 @@ export async function recordRuntimeEvent(input: RuntimeEventInput): Promise<void
 export async function recordHttpRequestEvent(request: Request, response: Response, durationMs: number): Promise<void> {
   const url = new URL(request.url);
   const route = url.pathname;
+  if (route === "/api/runtime-telemetry" || route === "/api/client-errors") return;
   if (/\.(?:js|css|map|png|jpe?g|webp|avif|svg|ico|woff2?|ttf|mp4|webm|pdf)$/i.test(route)) return;
   if (route.startsWith("/_") || route === "/favicon.ico" || route === "/robots.txt") return;
 
