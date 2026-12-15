@@ -76,15 +76,8 @@ async function generateWithGemini(
       .replace(/(?:\\+?\\d[\\d .()\\-]{7,}\\d)/g, "[numéro masqué]")
       .replace(/\\b(?:otp|code de vérification|mot de passe)\\s*[:=]?\\s*[A-Z0-9-]{4,}/gi, "[information d’authentification masquée]")
     : question;
-  const payload = JSON.stringify({
-    system_instruction: system,
-    input: [{
-      type: "user_input",
-      content: JSON.stringify({ question: safeQuestion, evidence: evidence ?? null }),
-    }],
-    store: false,
-  });
-  if (payload.length > 38_000) return null;
+  const input = JSON.stringify({ question: safeQuestion, evidence: evidence ?? null });
+  if (input.length + system.length > 38_000) return null;
 
   try {
     const startedAt = Date.now();
@@ -97,7 +90,7 @@ async function generateWithGemini(
         system_instruction: system,
         input: [{
           type: "user_input",
-          content: JSON.stringify({ question: safeQuestion, evidence: evidence ?? null }),
+          content: input,
         }],
       }),
     });
