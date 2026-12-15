@@ -1,0 +1,1 @@
+grant update (status, updated_at, last_message_at, last_message_preview) on table public.eloogo_public_support_conversations to authenticated;
