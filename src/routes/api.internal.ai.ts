@@ -153,7 +153,7 @@ async function handle(request: Request) {
     let session: { userId: string; aal: number } | null = null;
 
     // The public catalogue is read-only and already exposes only published, verified listings.
-    if (body.context !== "marketplace" && body.context !== "public_support") {
+    if (body.context === "dashboard" || body.context === "live_chat") {
       if (!token) return Response.json({ error: "unauthorized" }, { status: 401 });
       session = await authorizeAuthenticatedSession(db, token);
       if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -342,7 +342,7 @@ async function handle(request: Request) {
         curatedAnswer: knowledge?.answer ?? null,
         curatedLinks: knowledge?.links ?? [],
       };
-      const generated = await generateWithGroq(body.message, "public_support", { publicFacts, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })) }, { actorId: null });
+      const generated = await generateWithGroq(body.message, "public_support", { publicFacts, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[adresse e-mail masquée]").replace(/(?:\\+?\\d[\\d .()\\-]{7,}\\d)/g, "[numéro masqué]") })) }, { actorId: null });
       return Response.json({ assistant: "ElooGo Intelligence", status: generated ? "answered" : "knowledge_boundary",
         answer: generated ?? knowledge?.answer ?? "Je peux vous renseigner sur les fonctionnalités publiques d’ElooGo. Pour une question liée à un compte ou nécessitant une vérification, je peux vous mettre en relation avec notre équipe.",
         links: knowledge?.links ?? [], generation_provider: generated ? "groq" : "knowledge", requires_handoff: Boolean(knowledge?.handoff) }, { headers: noStore });
