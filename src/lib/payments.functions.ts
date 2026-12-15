@@ -303,7 +303,9 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     }).select("id").single();
     if (insertError || !request) throw new Error("deposit_request_failed");
 
-    const origin = trustedAppOrigin();
+    const configuredOrigin = trustedAppOrigin();
+    // Match the canonical origin used by InvesTrade's isolated Supabase session.
+    const origin = configuredOrigin.includes("localhost") ? configuredOrigin : "https://eloogo.app";
     try {
       if (data.provider === "paypal") {
         const id = process.env["PAYPAL_CLIENT_ID"]!;
