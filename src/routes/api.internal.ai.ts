@@ -5,32 +5,38 @@ import { authorizeAuthenticatedSession, authorizeTenantPermission } from "@/lib/
 import { getRuntimeService } from "@/lib/server/runtime-bindings";
 
 const requestSchema = z.object({
-  accessToken: z.string().min(20).max(4096),
-  tenantId: z.string().uuid(),
+  tenantId: z.string().uuid().optional(),
   message: z.string().trim().min(1).max(2000),
-  context: z.enum(["general", "dashboard"]).default("general"),
+  context: z.enum(["general", "dashboard", "marketplace"]).default("general"),
 });
 
 async function handle(request: Request) {
   if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
   try {
+    const token = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+    if (!token) return Response.json({ error: "unauthorized" }, { status: 401 });
     const body = requestSchema.parse(await request.json());
     const db = supabaseAdmin as any;
-    const session = await authorizeAuthenticatedSession(db, body.accessToken);
+    const session = await authorizeAuthenticatedSession(db, token);
     if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
 
-    const { data: tenant, error } = await db.from("tenants")
-      .select("id,sector,status").eq("id", body.tenantId).maybeSingle();
-    if (error || !tenant || tenant.status !== "active") {
-      return Response.json({ error: "tenant_unavailable" }, { status: 404 });
+    if (body.context !== "marketplace" && !body.tenantId) {
+      return Response.json({ error: "tenant_required" }, { status: 400 });
     }
-    const { data: membership, error: membershipError } = await db.from("tenant_members")
-      .select("id").eq("tenant_id", body.tenantId).eq("user_id", session.userId).maybeSingle();
-    if (membershipError || !membership) return Response.json({ error: "forbidden" }, { status: 403 });
-    if (body.context === "dashboard") {
-      const permission = tenant.sector === "school" ? "school.manage" : "dashboard.view";
-      if (!(await authorizeTenantPermission(db, body.accessToken, session.userId, body.tenantId, permission))) {
-        return Response.json({ error: "forbidden" }, { status: 403 });
+    if (body.tenantId) {
+      const { data: tenant, error } = await db.from("tenants")
+        .select("id,sector,status").eq("id", body.tenantId).maybeSingle();
+      if (error || !tenant || tenant.status !== "active") {
+        return Response.json({ error: "tenant_unavailable" }, { status: 404 });
+      }
+      const { data: membership, error: membershipError } = await db.from("tenant_members")
+        .select("id").eq("tenant_id", body.tenantId).eq("user_id", session.userId).maybeSingle();
+      if (membershipError || !membership) return Response.json({ error: "forbidden" }, { status: 403 });
+      if (body.context === "dashboard") {
+        const permission = tenant.sector === "school" ? "school.manage" : "dashboard.view";
+        if (!(await authorizeTenantPermission(db, token, session.userId, body.tenantId, permission))) {
+          return Response.json({ error: "forbidden" }, { status: 403 });
+        }
       }
     }
 
