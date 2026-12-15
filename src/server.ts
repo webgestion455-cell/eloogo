@@ -172,6 +172,70 @@ async function handleClientErrorReport(request: Request): Promise<Response> {
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
+async function handleRuntimeTelemetry(request: Request): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== new URL(request.url).origin) {
+    return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
+    return new Response(null, { status: 415, headers: { "Cache-Control": "no-store" } });
+  }
+  const raw = await request.text();
+  if (raw.length > 3_000) return new Response(null, { status: 413, headers: { "Cache-Control": "no-store" } });
+  let value: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    value = parsed as Record<string, unknown>;
+  } catch {
+    return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const route = typeof value.route === "string" ? value.route.slice(0, 220) : "";
+  if (!/^(?:rest\\/v1\\/[a-zA-Z0-9_]+|storage\\/v1\\/object\\/(?:public|sign|upload)\\/[a-zA-Z0-9_-]+)$/.test(route)) {
+    return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const method = typeof value.method === "string" && /^(GET|POST|PUT|PATCH|DELETE|HEAD)$/i.test(value.method)
+    ? value.method.toUpperCase() : "GET";
+  const statusCode = typeof value.statusCode === "number" && Number.isInteger(value.statusCode)
+    ? Math.max(100, Math.min(599, value.statusCode)) : null;
+  const durationMs = typeof value.durationMs === "number" && Number.isFinite(value.durationMs)
+    ? Math.max(0, Math.min(120_000, Math.round(value.durationMs))) : null;
+
+  let actorId: string | null = null;
+  let tenantId: string | null = null;
+  const token = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  const db = (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
+  if (token) {
+    try {
+      const { data, error } = await db.auth.getUser(token);
+      if (!error && typeof data?.user?.id === "string") actorId = data.user.id;
+    } catch { /* record as anonymous when no valid session exists */ }
+  }
+  const candidateTenant = typeof value.tenantId === "string" ? value.tenantId : null;
+  if (actorId && candidateTenant && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidateTenant)) {
+    const [{ data: member }, { data: owner }] = await Promise.all([
+      db.from("tenant_members").select("id").eq("tenant_id", candidateTenant).eq("user_id", actorId).maybeSingle(),
+      db.from("tenants").select("id").eq("id", candidateTenant).eq("created_by", actorId).maybeSingle(),
+    ]);
+    if (member || owner) tenantId = candidateTenant;
+  }
+  await recordRuntimeEvent({
+    tenantId, actorId,
+    category: route.startsWith("rest/") ? "database" : "storage",
+    action: route.startsWith("rest/") ? "supabase.rest.request" : "supabase.storage.request",
+    targetType: route.startsWith("rest/") ? "database_resource" : "storage_bucket",
+    targetId: route.split("/").at(-1) ?? "unknown",
+    outcome: statusCode === null || statusCode < 400 ? "success" : statusCode === 401 || statusCode === 403 ? "denied" : "failure",
+    method,
+    route: "/" + route,
+    statusCode,
+    durationMs,
+    details: { source: "browser_supabase_client" },
+  }).catch((error) => console.error("[ElooGo runtime telemetry] persistence failed", error));
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
 async function normalizeApiNotFoundResponse(request: Request, response: Response): Promise<Response> {
   const pathname = new URL(request.url).pathname;
   const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
@@ -209,6 +273,21 @@ export default {
       else void task;
     };
     const pathname = new URL(request.url).pathname;
+    if (pathname === "/api/runtime-telemetry") {
+      if (request.method !== "POST") {
+        const response = await applySecurityHeaders(request, new Response(null, { status: 405, headers: { Allow: "POST" } }));
+        scheduleAudit(response);
+        return response;
+      }
+      try {
+        const response = await applySecurityHeaders(request, await handleRuntimeTelemetry(request));
+        scheduleAudit(response);
+        return response;
+      } catch (error) {
+        console.error("[ElooGo runtime telemetry intake failed]", error);
+        return await applySecurityHeaders(request, new Response(null, { status: 500 }));
+      }
+    }
     if (pathname === "/api/client-errors") {
       if (request.method !== "POST") {
         const response = await applySecurityHeaders(request, new Response(null, { status: 405, headers: { Allow: "POST" } }));
