@@ -24,7 +24,7 @@ function redactForModel(value: unknown, key = ""): unknown {
   if (/password|secret|token|otp|authorization|email|phone|address|ip|api.?key|credential|full.?name|first.?name|last.?name|customer.?name|student.?name|guardian.?name|^body$|^message$|^content$|raw.?payload/i.test(key)) return "[donnée masquée]";
   if (Array.isArray(value)) return value.slice(0, 100).map((item) => redactForModel(item));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value as Record<string, unknown>).slice(0, 60).map(([childKey, childValue]) => [childKey, redactForModel(childValue, childKey)]));
-  if (typeof value === "string") return value.slice(0, 700).replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, "Bearer [donnée masquée]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email masqué]");
+  if (typeof value === "string") return value.slice(0, 700).replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [donnée masquée]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email masqué]");
   return value;
 }
 
@@ -69,12 +69,12 @@ async function generateWithGemini(
       "Ton ton est chaleureux, professionnel, concis, sans emojis excessifs ni répétitions.",
       "Les faits ElooGo doivent provenir uniquement des éléments de connaissance fournis. Si une information manque ou peut avoir changé, dis-le.",
     ] : []),
-  ].join("\\n");
+  ].join("\n");
 
   const safeQuestion = context === "public_support"
-    ? question.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[adresse e-mail masquée]")
-      .replace(/(?:\\+?\\d[\\d .()\\-]{7,}\\d)/g, "[numéro masqué]")
-      .replace(/\\b(?:otp|code de vérification|mot de passe)\\s*[:=]?\\s*[A-Z0-9-]{4,}/gi, "[information d’authentification masquée]")
+    ? question.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[adresse e-mail masquée]")
+      .replace(/(?:\+?\d[\d .()\-]{7,}\d)/g, "[numéro masqué]")
+      .replace(/\b(?:otp|code de vérification|mot de passe)\s*[:=]?\s*[A-Z0-9-]{4,}/gi, "[information d’authentification masquée]")
     : question;
   const input = JSON.stringify({ question: safeQuestion, evidence: evidence ?? null });
   if (input.length + system.length > 38_000) return null;
@@ -122,7 +122,7 @@ async function generateWithGemini(
       .flatMap((step) => step.content ?? [])
       .filter((part) => part.type === "text")
       .map((part) => part.text ?? "")
-      .join("\\n");
+      .join("\n");
     return typeof answer === "string" && answer.trim() ? answer.trim().slice(0, 12_000) : null;
   } catch (error) {
     console.warn("[ElooGo AI] Gemini connection failed", error instanceof Error ? error.name : "unknown");
