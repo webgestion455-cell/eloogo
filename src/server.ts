@@ -3,7 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { configureRuntimeBindings } from "./lib/server/runtime-bindings";
-import { recordHttpRequestEvent } from "./lib/server/runtime-audit";
+import { recordHttpRequestEvent, recordRuntimeEvent } from "./lib/server/runtime-audit";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -152,6 +152,23 @@ async function handleClientErrorReport(request: Request): Promise<Response> {
     at: typeof value.at === "string" ? value.at.slice(0, 50) : undefined,
   };
   console.error("[ElooGo browser runtime]", JSON.stringify(report));
+  await recordRuntimeEvent({
+    category: "browser",
+    action: typeof report.type === "string" ? report.type : "client_error",
+    outcome: "failure",
+    route: report.route,
+    targetType: "browser_runtime",
+    targetId: report.filename ?? report.route,
+    details: {
+      message: report.message,
+      stack: report.stack,
+      blocked_uri: report.blockedUri,
+      directive: report.directive,
+      line: report.line,
+      column: report.column,
+      client_timestamp: report.at,
+    },
+  }).catch((error) => console.error("[ElooGo browser runtime] audit persistence failed", error));
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
