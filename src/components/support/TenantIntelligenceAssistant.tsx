@@ -78,11 +78,11 @@ export function TenantIntelligenceAssistant() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="Ouvrir l’assistant de votre entreprise" className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[45] inline-flex h-12 items-center gap-2 rounded-full border border-primary/20 bg-background/95 px-4 text-sm font-semibold text-foreground shadow-xl backdrop-blur transition duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-2xl md:bottom-5 md:right-5">
+      <button type="button" onClick={() => setOpen(true)} aria-label="Ouvrir l’assistant de votre entreprise" className="fixed bottom-[calc(5.25rem_+_env(safe-area-inset-bottom))] right-3 z-[45] inline-flex h-12 items-center gap-2 rounded-full border border-primary/20 bg-background/95 px-4 text-sm font-semibold text-foreground shadow-xl backdrop-blur transition duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-2xl md:bottom-5 md:right-5">
         <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground"><Sparkles className="h-4 w-4"/></span>
         <span className="hidden sm:inline">IA ElooGo</span>
       </button>
-      {open && <section role="dialog" aria-modal="true" aria-label={`Assistant de ${tenant.name}`} className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[45] flex h-[min(70dvh,640px)] max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] min-h-0 w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border bg-background shadow-[0_24px_80px_-24px_rgba(0,0,0,.45)] sm:bottom-24 sm:right-6 sm:h-[min(76dvh,680px)] sm:w-[min(92vw,440px)]">
+      {open && <section role="dialog" aria-modal="true" aria-label={`Assistant de ${tenant.name}`} className="fixed bottom-[calc(5.25rem_+_env(safe-area-inset-bottom))] right-3 z-[45] flex h-[min(70dvh,640px)] max-h-[calc(100dvh_-_7rem_-_env(safe-area-inset-bottom))] min-h-0 w-[min(420px,calc(100vw_-_1.5rem))] flex-col overflow-hidden rounded-3xl border bg-background shadow-[0_24px_80px_-24px_rgba(0,0,0,.45)] sm:bottom-24 sm:right-6 sm:h-[min(76dvh,680px)] sm:w-[min(92vw,440px)]">
         <header className="flex shrink-0 items-center gap-3 border-b px-4 pb-3 pt-3 sm:px-5">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"><Sparkles className="h-5 w-5"/></span>
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">Assistant de {tenant.name}</p><p className="text-xs text-muted-foreground">Conseils adaptés à votre secteur · {tenant.sector}</p></div>
