@@ -41,6 +41,7 @@ function IntelligencePage() {
   function changeContext(value: AssistantContext) {
     if (value === context) return;
     setContext(value); setMessages([]); setActiveThreadId(null); setError(""); setSettingsOpen(false);
+    if (value !== "dashboard" && value !== "live_chat") setTenantId("");
   }
 
   async function submit(event?: FormEvent) {
