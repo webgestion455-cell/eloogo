@@ -81,14 +81,13 @@ async function generateWithGemini(
 
   try {
     const startedAt = Date.now();
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: GEMINI_MODEL,
-        store: false,
-        system_instruction: system,
-        input: input,
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: input }] }],
+        generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
       }),
     });
     await recordRuntimeEvent({
@@ -111,16 +110,18 @@ async function generateWithGemini(
       return null;
     }
     const result = await response.json() as {
-      steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
-      output_text?: string;
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>;
+      promptFeedback?: { blockReason?: string };
     };
-    const answer = result.output_text ?? result.steps
-      ?.filter((step) => step.type === "model_output")
-      .flatMap((step) => step.content ?? [])
-      .filter((part) => part.type === "text")
-      .map((part) => part.text ?? "")
+    const answer = result.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text ?? "")
+      .filter(Boolean)
       .join("\n");
-    return typeof answer === "string" && answer.trim() ? answer.trim().slice(0, 12_000) : null;
+    if (!answer?.trim()) {
+      console.warn("[ElooGo AI] Gemini returned no text", result.promptFeedback?.blockReason ?? result.candidates?.[0]?.finishReason ?? "empty_candidate");
+      return null;
+    }
+    return answer.trim().slice(0, 12_000);
   } catch (error) {
     console.warn("[ElooGo AI] Gemini connection failed", error instanceof Error ? error.name : "unknown");
     return null;
