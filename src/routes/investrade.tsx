@@ -197,8 +197,9 @@ function InvesTradePage() {
             access_token: platformSession.session.access_token,
             refresh_token: platformSession.session.refresh_token,
           });
-          if (bridged.error) throw bridged.error;
-          sessionData = { session: bridged.data.session, user: bridged.data.user } as typeof sessionData;
+          if (!bridged.error) {
+            sessionData = { session: bridged.data.session, user: bridged.data.user } as typeof sessionData;
+          }
         }
       }
       if (!alive) return;
