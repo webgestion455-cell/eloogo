@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { authorizeAuthenticatedSession, authorizeTenantPermission } from "@/lib/server/authorization";
-import { getRuntimeService } from "@/lib/server/runtime-bindings";
+import { getRuntimeSecret, getRuntimeService } from "@/lib/server/runtime-bindings";
 import { listMarketplaceProducts } from "@/modules/marketplace/catalog.service.server";
 
 const requestSchema = z.object({
@@ -12,6 +12,80 @@ const requestSchema = z.object({
 });
 const noStore = { "Cache-Control": "no-store" };
 const money = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " FCFA";
+const GROQ_MODEL = "openai/gpt-oss-120b";
+
+type AssistantContext = "general" | "dashboard" | "marketplace" | "live_chat";
+
+function redactForModel(value: unknown, key = ""): unknown {
+  if (/password|secret|token|otp|authorization|email|phone|address|ip|api.?key|credential/i.test(key)) {
+    return "[donnée masquée]";
+  }
+  if (Array.isArray(value)) return value.slice(0, 100).map((item) => redactForModel(item));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).slice(0, 60)
+      .map(([childKey, childValue]) => [childKey, redactForModel(childValue, childKey)]));
+  }
+  if (typeof value === "string") return value.slice(0, 700);
+  return value;
+}
+
+/** Calls Groq only from the Worker. No key or raw provider error is returned to clients. */
+async function generateWithGroq(
+  question: string,
+  context: AssistantContext,
+  evidence?: unknown,
+): Promise<string | null> {
+  const apiKey = getRuntimeSecret("GROQ_API_KEY");
+  if (!apiKey) return null;
+
+  const system = [
+    "Tu es ElooGo Intelligence, l'assistant intégré d'une plateforme SaaS professionnelle.",
+    "Réponds en français clair, précis, naturel et utile, sauf si l'utilisateur écrit dans une autre langue.",
+    "Si des éléments de preuve sont fournis, base toute affirmation factuelle uniquement sur ces éléments.",
+    "N'invente jamais de produit, prix, stock, vendeur, événement, personne, horodatage, fonctionnalité ou résultat.",
+    "Si les preuves sont insuffisantes, dis clairement ce qui manque. Distingue les faits, les hypothèses et les recommandations.",
+    "Ne prétends jamais avoir effectué une action, envoyé un message, modifié une donnée ou passé une commande.",
+    "Ne révèle jamais de secrets, jetons, mots de passe, codes OTP ou données masquées.",
+    "Pour les audits, une répétition est un signal à examiner, pas une preuve de faute ou de fraude.",
+    "Pour le Marketplace, ne recommande que les articles présents dans les données fournies et conserve leurs prix exacts.",
+    "Le contexte de la requête est : " + context + ".",
+  ].join("\n");
+
+  const payload = JSON.stringify({ question, evidence: evidence ?? null });
+  if (payload.length > 38_000) return null;
+
+  try {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: payload },
+        ],
+        max_completion_tokens: 700,
+        temperature: 0.2,
+      }),
+    });
+
+    if (!response.ok) {
+      console.warn("[ElooGo AI] Groq request unavailable", response.status);
+      return null;
+    }
+    const result = await response.json() as {
+      choices?: Array<{ message?: { content?: string | null } }>;
+    };
+    const answer = result.choices?.[0]?.message?.content;
+    return typeof answer === "string" && answer.trim() ? answer.trim().slice(0, 12_000) : null;
+  } catch (error) {
+    console.warn("[ElooGo AI] Groq connection failed", error instanceof Error ? error.name : "unknown");
+    return null;
+  }
+}
 
 function summarizeAudit(rows: any[]) {
   const byActor = new Map<string, number>();
@@ -94,11 +168,13 @@ async function handle(request: Request) {
           variant: cheapest.title ?? null, media: (product.media ?? []).slice(0,1),
         }];
       }).slice(0,12);
+      const fallback = items.length
+        ? `J’ai trouvé ${items.length} article(s) correspondant à votre recherche${budget ? ` dans votre budget de ${money(budget)}` : ""}. Les prix et boutiques proviennent du catalogue publié.`
+        : `Je n’ai trouvé aucun article publié et vérifié correspondant exactement à cette recherche${budget ? ` sous ${money(budget)}` : ""}. Essayez un autre terme ou un budget différent.`;
+      const generated = await generateWithGroq(body.message, "marketplace", { budget_fcfa: budget || null, products: items });
       return Response.json({
         assistant: "ElooGo Intelligence", status: "answered", intent,
-        answer: items.length
-          ? `J’ai trouvé ${items.length} article(s) correspondant à votre recherche${budget ? ` dans votre budget de ${money(budget)}` : ""}. Les prix et boutiques proviennent du catalogue publié.`
-          : `Je n’ai trouvé aucun article publié et vérifié correspondant exactement à cette recherche${budget ? ` sous ${money(budget)}` : ""}. Essayez un autre terme ou un budget différent.`,
+        answer: generated ?? fallback, generation_provider: generated ? "groq" : "fallback",
         products: items, source: "marketplace_live_catalogue",
       }, { headers: noStore });
     }
@@ -127,10 +203,19 @@ async function handle(request: Request) {
         action: event.action, entity: event.entity, details: event.details,
         timestamp: event.created_at,
       }));
+      const analysis = summarizeAudit(timeline);
+      const auditEvidence = {
+        tenant: tenant.name, period_days: days, total_events_available: eventCount ?? timeline.length,
+        events_in_sample: timeline.slice(0,80).map((event: any) => redactForModel(event)),
+        aggregate_analysis: analysis,
+        sample_notice: timeline.length > 80 ? "Seuls les 80 événements les plus récents sont transmis au modèle ; le total et les agrégats couvrent les événements chargés." : "Tous les événements chargés sont inclus.",
+      };
+      const generated = await generateWithGroq(body.message, "dashboard", auditEvidence);
       return Response.json({
         assistant: "ElooGo Intelligence", status: "answered", intent,
-        answer: `Analyse de ${timeline.length} événement(s) d’audit sur les ${days} derniers jours pour ${tenant.name}. Les horodatages ci-dessous sont ceux enregistrés par la base de données.`,
-        analysis: summarizeAudit(timeline), events: timeline, total_events_available: eventCount ?? events?.length ?? 0, events_truncated: (eventCount ?? events?.length ?? 0) > 500,
+        answer: generated ?? `Analyse de ${timeline.length} événement(s) d’audit sur les ${days} derniers jours pour ${tenant.name}. Les horodatages ci-dessous sont ceux enregistrés par la base de données.`,
+        generation_provider: generated ? "groq" : "fallback",
+        analysis, events: timeline, total_events_available: eventCount ?? events?.length ?? 0, events_truncated: (eventCount ?? events?.length ?? 0) > 500,
         source: "tenant_audit_logs", period_days: days,
       }, { headers: noStore });
     }
@@ -141,16 +226,22 @@ async function handle(request: Request) {
         privacy: "Les données privées d'une organisation ne sont accessibles qu'aux membres autorisés de cette organisation.",
         support: "Pour une demande nécessitant une action sur un compte, une commande ou une donnée privée, l'assistant doit vérifier le contexte et les permissions avant toute intervention.",
       };
+      const generated = await generateWithGroq(body.message, "live_chat", { knowledge, tenant: { name: tenant.name, sector: tenant.sector } });
       return Response.json({
         assistant: "ElooGo Intelligence", status: "grounded_assistance", intent,
-        answer: `Je suis l’assistant ElooGo de ${tenant.name}. Je peux vous orienter sur les fonctionnalités de la plateforme et traiter les demandes métier lorsque les outils autorisés sont disponibles. Pour éviter toute erreur, je ne prétends pas avoir effectué une action sans confirmation du système.`,
+        answer: generated ?? `Je suis l’assistant ElooGo de ${tenant.name}. Je peux vous orienter sur les fonctionnalités de la plateforme et traiter les demandes métier lorsque les outils autorisés sont disponibles. Pour éviter toute erreur, je ne prétends pas avoir effectué une action sans confirmation du système.`,
+        generation_provider: generated ? "groq" : "fallback",
         knowledge, tenant: { name: tenant.name, sector: tenant.sector },
       }, { headers: noStore });
     }
 
+    const generated = await generateWithGroq(body.message, "general");
     return Response.json({
-      assistant: "ElooGo Intelligence", status: "knowledge_boundary", intent,
-      answer: "Je peux analyser les données et outils ElooGo raccordés. Pour une question générale qui nécessite une connaissance encyclopédique ou une génération libre, aucun grand modèle externe n’est actuellement configuré : je préfère le signaler plutôt que fabriquer une réponse.",
+      assistant: "ElooGo Intelligence",
+      status: generated ? "answered" : "knowledge_boundary",
+      answer: generated ?? "Le moteur génératif Groq n'est pas disponible pour le moment. Vérifiez le secret GROQ_API_KEY dans le Worker de production ; aucune réponse non vérifiée ne sera inventée.",
+      generation_provider: generated ? "groq" : "fallback",
+      model: generated ? GROQ_MODEL : null,
     }, { headers: noStore });
   } catch (error) {
     if (error instanceof z.ZodError) return Response.json({ error: "invalid_request" }, { status: 400 });
