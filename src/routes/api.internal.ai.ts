@@ -18,7 +18,7 @@ const GROQ_MODEL = "openai/gpt-oss-120b";
 type AssistantContext = "general" | "dashboard" | "marketplace" | "live_chat";
 
 function redactForModel(value: unknown, key = ""): unknown {
-  if (/password|secret|token|otp|authorization|email|phone|address|ip|api.?key|credential|full.?name|first.?name|last.?name|customer.?name|student.?name|guardian.?name/i.test(key)) {
+  if (/password|secret|token|otp|authorization|email|phone|address|ip|api.?key|credential|full.?name|first.?name|last.?name|customer.?name|student.?name|guardian.?name|^body$|^message$|^content$|raw.?payload/i.test(key)) {
     return "[donnée masquée]";
   }
   if (Array.isArray(value)) return value.slice(0, 100).map((item) => redactForModel(item));
