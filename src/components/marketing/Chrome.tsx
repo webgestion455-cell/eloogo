@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/lib/theme";
 import bgImg from "@/assets/bg-eloogo.jpg";
-import { PublicSupportChatWidget } from "@/components/support/PublicSupportChatWidget";
+import { ElooGoPublicAssistant } from "@/components/support/ElooGoPublicAssistant";
 
 const LINKS = [
   { to: "/fonctionnalites", label: "Fonctionnalités" },
@@ -121,7 +121,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </nav>
-      <PublicSupportChatWidget />
+      <ElooGoPublicAssistant />
     </div>
   );
 }
