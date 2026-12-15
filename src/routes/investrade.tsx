@@ -599,16 +599,22 @@ function InvesTradePage() {
     if (!orderName.trim() || !orderSymbol.trim() || !Number.isFinite(quantity) || quantity <= 0) return notify("error", "Vérifiez l’instrument et la quantité.");
     if (orderType === "limit" && (!Number(limitPrice) || Number(limitPrice) <= 0)) return notify("error", "Indiquez un prix limite valide.");
     setLoading(true);
-    const { error } = await db.from("investrade_orders").insert({
-      user_id: user.id, instrument_name: orderName.trim(), instrument_symbol: orderSymbol.trim().toUpperCase(),
-      side: orderSide, order_type: orderType, quantity, limit_price: orderType === "limit" ? Number(limitPrice) : null,
-      disclaimer_accepted: true, status: "submitted",
-    });
-    setLoading(false);
-    if (error) return notify("error", "Cette opération n’a pas pu être effectuée. Veuillez réessayer.");
-    await loadWorkspace(user, true);
-    notify("success", "Votre demande a bien été reçue. Elle sera examinée par notre équipe avant toute opération.");
-    setSection("orders");
+    try {
+      const { error } = await db.from("investrade_orders").insert({
+        user_id: user.id, instrument_name: orderName.trim(), instrument_symbol: orderSymbol.trim().toUpperCase(),
+        side: orderSide, order_type: orderType, quantity, limit_price: orderType === "limit" ? Number(limitPrice) : null,
+        disclaimer_accepted: true, status: "submitted",
+      });
+      if (error) throw error;
+      await loadWorkspace(user, true);
+      notify("success", "Votre ordre a été enregistré et transmis à l’équipe InvesTrade pour examen.");
+      setSection("orders");
+    } catch (error) {
+      console.error("[InvesTrade] order submission failed", error instanceof Error ? error.name : "unknown");
+      notify("error", "L’ordre n’a pas pu être enregistré. Vérifiez votre connexion puis réessayez.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function adminAction(kind: "deposit" | "withdrawal" | "kyc" | "order", id: string, status: string) {
