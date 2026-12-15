@@ -181,7 +181,7 @@ async function handle(request: Request) {
       });
     }
 
-    const engine = getRuntimeService("INTELLIGENCE_ENGINE");
+    const engine = getRuntimeService("INTELLIGENCE_ENGINE", { tenantId: tenant?.id ?? null, actorId: session?.userId ?? null });
     let intent: Record<string, any> = body.context === "marketplace"
       ? { intent: "marketplace_search", query: body.message, filters: { max_price: Number(body.message.match(/(?:moins de|sous|maximum|max)\s*([0-9][0-9 .]*)\s*(?:f\s*cfa|fcfa|f cfa|f)?/i)?.[1]?.replace(/[ .]/g, "") ?? 0) } }
       : body.context === "dashboard"
