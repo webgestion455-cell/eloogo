@@ -137,6 +137,14 @@ function InvesTradePage() {
   };
 
   useEffect(() => {
+    // Keep the InvesTrade auth session, OAuth PKCE verifier and provider return
+    // URLs on one origin. LocalStorage sessions are not shared by www and apex.
+    if (window.location.hostname === "www.eloogo.app") {
+      window.location.replace("https://eloogo.app" + window.location.pathname + window.location.search + window.location.hash);
+    }
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const paymentStatus = params.get("payment_status");
     if (!paymentStatus) return;
@@ -235,7 +243,12 @@ function InvesTradePage() {
       setAddress(savedProfile.address || "");
       setCountry(savedProfile.country_code || "BJ");
       setRisk(savedProfile.risk_profile || "balanced");
-      setIsAdmin((roleResult.data || []).length > 0);
+      const hasInvesTradeAdminAccess = (roleResult.data || []).length > 0;
+      setIsAdmin(hasInvesTradeAdminAccess);
+      if (hasInvesTradeAdminAccess && window.location.pathname.replace(/\/+$/, "") === "/investrade") {
+        window.location.replace("/investrade/admin");
+        return;
+      }
       setLedger(ledgerResult.data || []);
       setDeposits(depositResult.data || []);
       setWithdrawals(withdrawalResult.data || []);
