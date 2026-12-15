@@ -75,9 +75,17 @@ export async function recordHttpRequestEvent(request: Request, response: Respons
     } catch { /* anonymous telemetry remains useful */ }
   }
 
+  let bodyTenant: string | null = null;
+  if (!request.method.match(/^(GET|HEAD)$/i) && (request.headers.get("content-type") ?? "").includes("application/json")) {
+    try {
+      const body = await request.clone().json() as Record<string, unknown>;
+      if (typeof body?.tenantId === "string") bodyTenant = body.tenantId;
+    } catch { /* request body is not relevant to telemetry */ }
+  }
   const requestedTenant = request.headers.get("x-eloogo-tenant-id")
     ?? url.searchParams.get("tenantId")
-    ?? url.searchParams.get("tenant_id");
+    ?? url.searchParams.get("tenant_id")
+    ?? bodyTenant;
   if (actorId && requestedTenant && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedTenant)) {
     const [{ data: member }, { data: owner }] = await Promise.all([
       db.from("tenant_members").select("id").eq("tenant_id", requestedTenant).eq("user_id", actorId).maybeSingle(),
