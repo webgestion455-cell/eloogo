@@ -166,7 +166,7 @@ export function ElooGoPublicAssistant() {
           </div>}
 
           <div ref={messageList} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-muted/20 px-3 py-4 sm:px-5">
-            {items.map((item) => <div key={item.id} className={item.role === "user" ? "flex justify-end" : "flex justify-start"}>
+            {items.map((item) => <div key={item.id} className={item.role === "user" ? "flex animate-in fade-in slide-in-from-bottom-2 duration-300 justify-end" : "flex animate-in fade-in slide-in-from-bottom-2 duration-300 justify-start"}>
               <article className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm shadow-sm sm:max-w-[88%] ${item.role === "user" ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
                 {item.role === "assistant" && <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-primary"><Bot className="h-3.5 w-3.5" /> ElooGo Intelligence</p>}
                 <p className="whitespace-pre-wrap break-words leading-6">{item.text}</p>
@@ -174,7 +174,7 @@ export function ElooGoPublicAssistant() {
               </article>
             </div>)}
 
-            {supportStarted && supportRows.map((message) => <div key={message.id} className={message.sender_type === "visitor" ? "flex justify-end" : "flex justify-start"}>
+            {supportStarted && supportRows.map((message) => <div key={message.id} className={message.sender_type === "visitor" ? "flex animate-in fade-in slide-in-from-bottom-2 duration-300 justify-end" : "flex animate-in fade-in slide-in-from-bottom-2 duration-300 justify-start"}>
               <article className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm shadow-sm sm:max-w-[88%] ${message.sender_type === "visitor" ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
                 {message.sender_type === "eloogo" && <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-primary"><Bot className="h-3.5 w-3.5" />{message.sender_name || "Équipe ElooGo"}</p>}
                 <p className="whitespace-pre-wrap break-words leading-6">{message.body}</p>
