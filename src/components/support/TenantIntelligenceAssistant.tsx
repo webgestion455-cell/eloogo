@@ -35,7 +35,7 @@ export function TenantIntelligenceAssistant() {
     if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [open, messages, busy]);
 
-  async function submit(event?: React.FormEvent) {
+  async function submit(event?: FormEvent) {
     event?.preventDefault();
     const prompt = question.trim();
     if (!prompt || busy) return;
