@@ -5,6 +5,7 @@ import { authorizeAuthenticatedSession, authorizeTenantPermission } from "@/lib/
 import { getRuntimeSecret, getRuntimeService } from "@/lib/server/runtime-bindings";
 import { recordRuntimeEvent } from "@/lib/server/runtime-audit";
 import { listMarketplaceProducts } from "@/modules/marketplace/catalog.service.server";
+import { SECTORS } from "@/modules/registry";
 import { answerElooGoQuestion } from "@/lib/support-knowledge";
 
 const requestSchema = z.object({
@@ -346,6 +347,7 @@ async function handle(request: Request) {
       }
       const publicFacts = {
         platform: "ElooGo est une plateforme SaaS multi-secteurs. Les entreprises disposent d’un espace métier privé et peuvent publier un site public selon leur activité et les modules activés.",
+        sectors: SECTORS.map((sector) => ({ id: sector.id, name: sector.name, public_description: sector.desc })),
         publicPages: ["/secteurs", "/fonctionnalites", "/tarifs", "/securite", "/privacy", "/contact", "/assistance"],
         rules: ["Ne jamais révéler de données privées ou internes.", "Ne jamais inventer de prix, de disponibilité, de statut de compte ou d’action réalisée.", "Orienter vers un conseiller lorsque la demande exige une intervention sur un compte ou une vérification privée."],
         curatedAnswer: knowledge?.answer ?? null,
