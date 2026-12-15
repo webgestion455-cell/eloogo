@@ -20,6 +20,10 @@ service = "eloogo-elixir"
 binding = "FRAUD_ENGINE"
 service = "eloogo-fraud"
 
+[[services]]
+binding = "INTELLIGENCE_ENGINE"
+service = "eloogo-fraud"
+
 [triggers]
 crons = ["*/15 * * * *"]
 
