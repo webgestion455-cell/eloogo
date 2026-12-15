@@ -307,6 +307,8 @@ async function handle(request: Request) {
         hotel: "Gestion des chambres, réservations, séjours, clients et services selon les modules activés.",
         construction: "Gestion des projets, chantiers, équipes, devis, achats et suivi des travaux selon les modules activés.",
         commerce: "Gestion du catalogue, ventes, commandes, clients, stocks et paiements selon les modules activés.",
+        fashion: "Gestion des collections, mesures clients, commandes sur mesure, ateliers et suivi de production selon les modules activés.",
+        live_chat: "Gestion des conversations clients, messagerie, e-mails et suivi des échanges selon les modules activés.",
       };
       const knowledge = {
         product: "ElooGo est une plateforme SaaS multi-secteurs avec gestion d'activité, espaces d'équipe, tableaux de bord, Marketplace, Live Chat et outils de suivi selon les modules activés.",
