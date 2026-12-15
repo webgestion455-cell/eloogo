@@ -86,17 +86,23 @@ function InvesTradeAdminPage() {
   }, [user?.id]);
 
   async function adminAction(kind: "deposit" | "withdrawal" | "kyc" | "order", id: string, status: string) {
-    const note = null;
-    setBusyId(id); setMessage("");
+    setBusyId(id);
+    setMessage("");
     const fn = kind === "deposit" ? "investrade_admin_review_deposit"
       : kind === "withdrawal" ? "investrade_admin_review_withdrawal"
       : kind === "kyc" ? "investrade_admin_review_kyc" : "investrade_admin_review_order";
     const arg = kind === "kyc" ? "p_submission_id" : kind === "order" ? "p_order_id" : "p_request_id";
-    const { error } = await db.rpc(fn, { [arg]: id, p_status: status, p_note: note });
-    setBusyId(null);
-    if (error) { setMessage("La décision n’a pas pu être enregistrée. Veuillez réessayer."); return; }
-    await loadQueues();
-    setMessage("La décision a été enregistrée.");
+    try {
+      const { error } = await db.rpc(fn, { [arg]: id, p_status: status, p_note: null });
+      if (error) throw error;
+      await loadQueues();
+      setMessage("La décision a été enregistrée.");
+    } catch (error) {
+      console.error("[InvesTrade Admin] review failed", error instanceof Error ? error.name : "unknown");
+      setMessage("La décision n’a pas pu être enregistrée. Actualisez la page puis réessayez.");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function openDocument(path: string) {
