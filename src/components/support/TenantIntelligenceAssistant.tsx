@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Bot, Plus, Send, Sparkles, X, UserRound, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTenant } from "@/modules/tenant-context";
