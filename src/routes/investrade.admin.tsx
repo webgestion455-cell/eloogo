@@ -33,15 +33,25 @@ function InvesTradeAdminPage() {
     const boot = async () => {
       let { data, error } = await db.auth.getSession();
       if (!alive) return;
-      if (!error && !data.session) {
+      if (!error) {
         const { data: platformSession } = await supabase.auth.getSession();
-        if (platformSession.session) {
-          const bridged = await db.auth.setSession({
-            access_token: platformSession.session.access_token,
-            refresh_token: platformSession.session.refresh_token,
-          });
-          if (!bridged.error) {
-            data = { session: bridged.data.session, user: bridged.data.user } as typeof data;
+        const platformUser = platformSession.session?.user;
+        if (platformSession.session && platformUser) {
+          const { data: adminRole } = await supabase.from("user_roles")
+            .select("role").eq("user_id", platformUser.id).eq("role", "admin").maybeSingle();
+          const currentTradeUserId = data.session?.user?.id;
+          if (adminRole?.role === "admin" && currentTradeUserId !== platformUser.id) {
+            const bridged = await db.auth.setSession({
+              access_token: platformSession.session.access_token,
+              refresh_token: platformSession.session.refresh_token,
+            });
+            if (!bridged.error) data = { session: bridged.data.session, user: bridged.data.user } as typeof data;
+          } else if (!data.session) {
+            const bridged = await db.auth.setSession({
+              access_token: platformSession.session.access_token,
+              refresh_token: platformSession.session.refresh_token,
+            });
+            if (!bridged.error) data = { session: bridged.data.session, user: bridged.data.user } as typeof data;
           }
         }
       }
