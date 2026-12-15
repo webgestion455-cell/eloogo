@@ -88,10 +88,7 @@ async function generateWithGemini(
         model: GEMINI_MODEL,
         store: false,
         system_instruction: system,
-        input: [{
-          type: "user_input",
-          content: input,
-        }],
+        input: input,
       }),
     });
     await recordRuntimeEvent({
