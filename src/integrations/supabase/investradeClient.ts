@@ -35,7 +35,9 @@ function createInvesTradeClient() {
       autoRefreshToken: true,
       // This client alone consumes Google OAuth tokens on /investrade.
       detectSessionInUrl: typeof window !== "undefined"
+        && window.location.hostname === "eloogo.app"
         && window.location.pathname.replace(/\/+$/, "") === "/investrade",
+      flowType: "pkce",
     },
   });
 }
