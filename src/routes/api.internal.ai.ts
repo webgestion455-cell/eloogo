@@ -53,6 +53,11 @@ async function generateWithGroq(
     "Pour les audits, une répétition est un signal à examiner, pas une preuve de faute ou de fraude.",
     "Pour le Marketplace, ne recommande que les articles présents dans les données fournies et conserve leurs prix exacts.",
     "Le contexte de la requête est : " + context + ".",
+    ...(context === "live_chat" ? [
+      "Tu assistes un membre authentifié de l’espace entreprise indiqué dans les preuves. Réponds sur ses processus et son secteur, en tenant compte uniquement des modules activés et des informations fournies.",
+      "N’utilise jamais les connaissances du support public ElooGo pour inférer des données privées. Ne révèle aucune information d’une autre entreprise.",
+      "Tu peux expliquer comment utiliser les modules. Si une question demande un chiffre opérationnel absent des preuves, indique que la donnée n’est pas fournie et oriente vers le tableau de bord approprié.",
+    ] : []),
     ...(context === "public_support" ? [
       "Tu es l’assistant public officiel d’ElooGo, destiné aux visiteurs non connectés du site eloogo.app.",
       "Réponds aux questions sur ElooGo : présentation, secteurs, fonctionnalités publiques, création de compte, tarifs (oriente vers /tarifs sans inventer de montants), sécurité publiée et parcours d’assistance.",
@@ -160,7 +165,7 @@ async function handle(request: Request) {
 
     let tenant: any = null;
     if (body.tenantId && body.context !== "public_support") {
-      const { data, error } = await db.from("tenants").select("id,name,sector,status,locale,currency,timezone").eq("id", body.tenantId).maybeSingle();
+      const { data, error } = await db.from("tenants").select("id,name,sector,status,locale,currency,timezone,enabled_modules,settings").eq("id", body.tenantId).maybeSingle();
       if (error || !data || data.status !== "active") return Response.json({ error: "tenant_unavailable" }, { status: 404 });
       tenant = data;
       if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -240,7 +245,7 @@ async function handle(request: Request) {
       const fallback = items.length
         ? `J’ai trouvé ${items.length} article(s) correspondant à votre recherche${budget ? ` dans votre budget de ${money(budget)}` : ""}. Les prix et boutiques proviennent du catalogue publié.`
         : `Je n’ai trouvé aucun article publié et vérifié correspondant exactement à cette recherche${budget ? ` sous ${money(budget)}` : ""}. Essayez un autre terme ou un budget différent.`;
-      const generated = await generateWithGroq(body.message, "marketplace", { budget_fcfa: budget || null, products: items }, { actorId: session?.userId ?? null });
+      const generated = await generateWithGroq(body.message, "marketplace", { budget_fcfa: budget || null, products: items, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })) }, { actorId: session?.userId ?? null });
       return Response.json({
         assistant: "ElooGo Intelligence", status: "answered", intent,
         answer: generated ?? fallback, generation_provider: generated ? "groq" : "fallback",
@@ -281,6 +286,7 @@ async function handle(request: Request) {
           return redactForModel(safeEvent);
         }),
         aggregate_analysis: analysis,
+        conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })),
         sample_notice: timeline.length > 80 ? "Seuls les 80 événements les plus récents sont transmis au modèle ; le total et les agrégats couvrent les événements chargés." : "Tous les événements chargés sont inclus.",
       };
       const generated = await generateWithGroq(body.message, "dashboard", auditEvidence, { tenantId: tenant.id, actorId: session.userId });
@@ -294,15 +300,26 @@ async function handle(request: Request) {
     }
 
     if (body.context === "live_chat" && tenant) {
+      const sectorGuidance: Record<string, string> = {
+        restaurant: "Gestion de la salle, menus, commandes, réservations, cuisine, stocks et livraison selon les modules activés.",
+        school: "Gestion pédagogique, élèves, responsables, classes, notes, présences, facturation et communication selon les modules activés.",
+        clinic: "Gestion des patients, rendez-vous, dossiers et suivi administratif selon les modules activés. Ne donne jamais de diagnostic médical.",
+        hotel: "Gestion des chambres, réservations, séjours, clients et services selon les modules activés.",
+        construction: "Gestion des projets, chantiers, équipes, devis, achats et suivi des travaux selon les modules activés.",
+        commerce: "Gestion du catalogue, ventes, commandes, clients, stocks et paiements selon les modules activés.",
+      };
       const knowledge = {
         product: "ElooGo est une plateforme SaaS multi-secteurs avec gestion d'activité, espaces d'équipe, tableaux de bord, Marketplace, Live Chat et outils de suivi selon les modules activés.",
         privacy: "Les données privées d'une organisation ne sont accessibles qu'aux membres autorisés de cette organisation.",
-        support: "Pour une demande nécessitant une action sur un compte, une commande ou une donnée privée, l'assistant doit vérifier le contexte et les permissions avant toute intervention.",
+        support: "Pour une demande nécessitant une action sur un compte, une commande ou une donnée privée, vérifie le contexte et les permissions avant toute intervention.",
+        sector_guidance: sectorGuidance[String(tenant.sector ?? "").toLowerCase()] ?? "Réponds en tenant compte du secteur réel de cette entreprise et des modules réellement activés.",
+        tenant_workspace: { name: tenant.name, sector: tenant.sector, locale: tenant.locale, currency: tenant.currency, timezone: tenant.timezone, enabled_modules: tenant.enabled_modules, settings: tenant.settings },
+        conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })),
       };
-      const generated = await generateWithGroq(body.message, "live_chat", { knowledge, tenant: { name: tenant.name, sector: tenant.sector } }, { tenantId: tenant.id, actorId: session?.userId ?? null });
+      const generated = await generateWithGroq(body.message, "live_chat", { knowledge, tenant: { name: tenant.name, sector: tenant.sector }, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })) }, { tenantId: tenant.id, actorId: session?.userId ?? null });
       return Response.json({
         assistant: "ElooGo Intelligence", status: "grounded_assistance", intent,
-        answer: generated ?? `Je suis l’assistant ElooGo de ${tenant.name}. Je peux vous orienter sur les fonctionnalités de la plateforme et traiter les demandes métier lorsque les outils autorisés sont disponibles. Pour éviter toute erreur, je ne prétends pas avoir effectué une action sans confirmation du système.`,
+        answer: generated ?? `Je suis l’assistant ElooGo de ${tenant.name}. Je peux vous guider dans les fonctionnalités de votre secteur et les modules activés. Pour une donnée opérationnelle précise, consultez le tableau de bord correspondant ou demandez une vérification à un membre habilité.`,
         generation_provider: generated ? "groq" : "fallback",
         knowledge, tenant: { name: tenant.name, sector: tenant.sector },
       }, { headers: noStore });
