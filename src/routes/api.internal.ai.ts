@@ -352,12 +352,14 @@ async function handle(request: Request) {
         links: knowledge?.links ?? [], generation_provider: generated ? "groq" : "knowledge", requires_handoff: interventionRequired || Boolean(knowledge?.handoff) }, { headers: noStore });
     }
 
-    const generated = await generateWithGroq(body.message, "general", { conversation_history: body.history ?? [] }, { actorId: session?.userId ?? null });
+    const generalKnowledge = answerElooGoQuestion(body.message);
+    const generated = await generateWithGroq(body.message, "general", { conversation_history: body.history ?? [], relevant_public_knowledge: generalKnowledge?.answer ?? null, relevant_links: generalKnowledge?.links ?? [] }, { actorId: session?.userId ?? null });
     return Response.json({
       assistant: "ElooGo Intelligence",
       status: generated ? "answered" : "knowledge_boundary",
-      answer: generated ?? "Le moteur génératif Groq n'est pas disponible pour le moment. Vérifiez le secret GROQ_API_KEY dans le Worker de production ; aucune réponse non vérifiée ne sera inventée.",
-      generation_provider: generated ? "groq" : "fallback",
+      answer: generated ?? generalKnowledge?.answer ?? "Je rencontre une difficulté technique momentanée et je ne peux pas encore formuler une réponse fiable. Vous pouvez reformuler votre question ou demander l’aide de notre équipe.",
+      generation_provider: generated ? "groq" : generalKnowledge ? "knowledge" : "fallback",
+      links: generalKnowledge?.links ?? [],
       model: generated ? GROQ_MODEL : null,
     }, { headers: noStore });
   } catch (error) {
