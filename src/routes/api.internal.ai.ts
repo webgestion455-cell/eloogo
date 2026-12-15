@@ -49,6 +49,10 @@ async function handle(request: Request) {
       if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
     }
 
+    if ((body.context === "dashboard" || body.context === "live_chat") && !body.tenantId) {
+      return Response.json({ error: "tenant_required" }, { status: 400, headers: noStore });
+    }
+
     let tenant: any = null;
     if (body.tenantId) {
       const { data, error } = await db.from("tenants").select("id,name,sector,status,locale,currency,timezone").eq("id", body.tenantId).maybeSingle();
@@ -106,7 +110,7 @@ async function handle(request: Request) {
       const days = Math.min(365, Math.max(1, Number(intent.filters?.period_days ?? 30)));
       const since = new Date(Date.now() - days * 86400000).toISOString();
       const { data: events, error } = await db.from("audit_logs")
-        .select("id,actor_id,action,entity,details,created_at")
+        .select("id,actor_id,action,entity,details,created_at", { count: "exact" })
         .eq("tenant_id", tenant.id).gte("created_at", since)
         .order("created_at", { ascending: false }).limit(500);
       if (error) {
@@ -126,7 +130,7 @@ async function handle(request: Request) {
       return Response.json({
         assistant: "ElooGo Intelligence", status: "answered", intent,
         answer: `Analyse de ${timeline.length} événement(s) d’audit sur les ${days} derniers jours pour ${tenant.name}. Les horodatages ci-dessous sont ceux enregistrés par la base de données.`,
-        analysis: summarizeAudit(timeline), events: timeline,
+        analysis: summarizeAudit(timeline), events: timeline, total_events_available: events?.length ?? 0, events_truncated: (events?.length ?? 0) >= 500,
         source: "tenant_audit_logs", period_days: days,
       }, { headers: noStore });
     }
