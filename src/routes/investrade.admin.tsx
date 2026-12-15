@@ -85,7 +85,7 @@ function InvesTradeAdminPage() {
         if (claimError) throw claimError;
         const [membershipResult, platformRoleResult] = await Promise.all([
           db.from("investrade_admins").select("user_id").eq("user_id", user.id).maybeSingle(),
-          supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle(),
+          db.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle(),
         ]);
         if (membershipResult.error) throw membershipResult.error;
         if (platformRoleResult.error) throw platformRoleResult.error;
