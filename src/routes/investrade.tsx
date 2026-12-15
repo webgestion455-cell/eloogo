@@ -619,17 +619,22 @@ function InvesTradePage() {
 
   async function adminAction(kind: "deposit" | "withdrawal" | "kyc" | "order", id: string, status: string) {
     if (!user || !isAdmin) return;
-    const note = null;
     setAdminBusy(id);
     const fn = kind === "deposit" ? "investrade_admin_review_deposit"
       : kind === "withdrawal" ? "investrade_admin_review_withdrawal"
       : kind === "kyc" ? "investrade_admin_review_kyc" : "investrade_admin_review_order";
     const arg = kind === "deposit" ? "p_request_id" : kind === "withdrawal" ? "p_request_id" : kind === "kyc" ? "p_submission_id" : "p_order_id";
-    const { error } = await db.rpc(fn, { [arg]: id, p_status: status, p_note: note });
-    setAdminBusy(null);
-    if (error) return notify("error", "Cette opération n’a pas pu être effectuée. Veuillez réessayer.");
-    await Promise.all([loadWorkspace(user, true), loadAdminQueues()]);
-    notify("success", "La décision a été enregistrée.");
+    try {
+      const { error } = await db.rpc(fn, { [arg]: id, p_status: status, p_note: null });
+      if (error) throw error;
+      await Promise.all([loadWorkspace(user, true), loadAdminQueues()]);
+      notify("success", "La décision a été enregistrée.");
+    } catch (error) {
+      console.error("[InvesTrade] admin review failed", error instanceof Error ? error.name : "unknown");
+      notify("error", "La décision n’a pas pu être enregistrée. Actualisez la page puis réessayez.");
+    } finally {
+      setAdminBusy(null);
+    }
   }
 
   async function executeOrder(orderId: string, action: "execute" | "sync" = "execute") {
