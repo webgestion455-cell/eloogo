@@ -7,6 +7,7 @@ import {
   LogOut, Menu, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, UserRound, Wallet, X
 } from "lucide-react";
 import { invesTradeSupabase } from "@/integrations/supabase/investradeClient";
+import { supabase } from "@/integrations/supabase/client";
 import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.functions";
 import { createInvesTradeDepositCheckout, getInvesTradeDepositMethods } from "@/lib/payments.functions";
@@ -183,7 +184,23 @@ function InvesTradePage() {
       }
     });
     const boot = async () => {
-      const { data: sessionData, error } = await db.auth.getSession();
+      let { data: sessionData, error } = await db.auth.getSession();
+      if (!alive) return;
+      // Reuse an existing, authenticated ElooGo session when the visitor arrives
+      // from the main SaaS. Both clients use the same Supabase project and JWT;
+      // this prevents a platform administrator being silently treated as a new
+      // investor simply because InvesTrade has its own persistence key.
+      if (!error && !sessionData.session) {
+        const { data: platformSession } = await supabase.auth.getSession();
+        if (platformSession.session) {
+          const bridged = await db.auth.setSession({
+            access_token: platformSession.session.access_token,
+            refresh_token: platformSession.session.refresh_token,
+          });
+          if (bridged.error) throw bridged.error;
+          sessionData = { session: bridged.data.session, user: bridged.data.user } as typeof sessionData;
+        }
+      }
       if (!alive) return;
       if (!authEventReceived && !error) setUser(sessionData.session?.user ?? null);
       setAuthReady(true);
