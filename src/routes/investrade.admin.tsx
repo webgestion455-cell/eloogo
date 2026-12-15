@@ -22,6 +22,12 @@ function InvesTradeAdminPage() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
+    if (window.location.hostname === "www.eloogo.app") {
+      window.location.replace("https://eloogo.app" + window.location.pathname + window.location.search + window.location.hash);
+    }
+  }, []);
+
+  useEffect(() => {
     let alive = true;
     const boot = async () => {
       const { data } = await db.auth.getSession();
