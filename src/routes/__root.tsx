@@ -238,6 +238,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <MaintenanceGate><Outlet /></MaintenanceGate>
+      <Link to="/intelligence" aria-label="Ouvrir ElooGo Intelligence" className="fixed bottom-20 right-4 z-[60] inline-flex items-center gap-2 rounded-full border border-border bg-background/95 px-4 py-3 text-sm font-semibold text-foreground shadow-lg backdrop-blur transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span aria-hidden="true">✦</span>
+        <span>IA ElooGo</span>
+      </Link>
       <Toaster richColors position="top-center" />
       <CookieConsent />
     </QueryClientProvider>
