@@ -147,12 +147,14 @@ function InvesTradePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const paymentStatus = params.get("payment_status");
-    if (!paymentStatus) return;
+    const legacyDepositStatus = params.get("deposit");
+    if (!paymentStatus && !legacyDepositStatus) return;
     setSection("deposit");
-    if (paymentStatus === "success") notify("success", "Votre paiement a été confirmé. Le crédit de votre compte est en cours de mise à jour.");
-    else if (paymentStatus === "cancelled") notify("info", "Vous avez annulé le paiement. Aucun montant n’a été ajouté à votre compte.");
-    else if (paymentStatus === "failed") notify("error", "Le paiement n’a pas abouti. Aucun montant n’a été ajouté à votre compte.");
+    if (paymentStatus === "success" || legacyDepositStatus === "confirmed") notify("success", "Votre paiement a été confirmé. Le crédit de votre compte est en cours de mise à jour.");
+    else if (paymentStatus === "cancelled" || legacyDepositStatus === "cancelled") notify("info", "Vous avez annulé le paiement. Aucun montant n’a été ajouté à votre compte.");
+    else if (paymentStatus === "failed" || legacyDepositStatus === "failed") notify("error", "Le paiement n’a pas abouti. Aucun montant n’a été ajouté à votre compte.");
     else notify("info", "Votre paiement est en cours de confirmation. Votre solde sera actualisé dès validation.");
+    params.delete("deposit");
     params.delete("payment_status");
     params.delete("payment_provider");
     params.delete("payment_reference");
