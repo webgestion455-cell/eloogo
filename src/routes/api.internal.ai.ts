@@ -346,7 +346,7 @@ async function handle(request: Request) {
         curatedAnswer: knowledge?.answer ?? null,
         curatedLinks: knowledge?.links ?? [],
       };
-      const generated = await generateWithGroq(body.message, "public_support", { publicFacts, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[adresse e-mail masquée]").replace(/(?:\+?\d[\d .()\-]{7,}\d)/g, "[numéro masqué]") })) }, { actorId: null });
+      const generated = await generateWithGroq(body.message, "public_support", { publicFacts, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[adresse e-mail masquée]").replace(/(?:\+?\d[\d .()\-]{7,}\d)/g, "[numéro masqué]").replace(/\b(?:otp|code de vérification|mot de passe)\s*[:=]?\s*[A-Z0-9-]{4,}/gi, "[information d’authentification masquée]") })) }, { actorId: null });
       return Response.json({ assistant: "ElooGo Intelligence", status: generated ? "answered" : "knowledge_boundary",
         answer: generated ?? knowledge?.answer ?? "Je peux vous renseigner sur les fonctionnalités publiques d’ElooGo. Pour une question liée à un compte ou nécessitant une vérification, je peux vous mettre en relation avec notre équipe.",
         links: knowledge?.links ?? [], generation_provider: generated ? "groq" : "knowledge", requires_handoff: interventionRequired || Boolean(knowledge?.handoff) }, { headers: noStore });
