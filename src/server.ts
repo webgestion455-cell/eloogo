@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { configureRuntimeBindings } from "./lib/server/runtime-bindings";
+import { recordHttpRequestEvent } from "./lib/server/runtime-audit";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -180,14 +181,26 @@ async function normalizeApiNotFoundResponse(request: Request, response: Response
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const requestStartedAt = Date.now();
     configureRuntimeBindings(env);
+    const scheduleAudit = (response: Response) => {
+      const task = recordHttpRequestEvent(request, response, Date.now() - requestStartedAt)
+        .catch((error) => console.error("[ElooGo runtime audit] request event could not be persisted", error));
+      const execution = ctx as { waitUntil?: (promise: Promise<unknown>) => void };
+      if (typeof execution?.waitUntil === "function") execution.waitUntil(task);
+      else void task;
+    };
     const pathname = new URL(request.url).pathname;
     if (pathname === "/api/client-errors") {
       if (request.method !== "POST") {
-        return await applySecurityHeaders(request, new Response(null, { status: 405, headers: { Allow: "POST" } }));
+        const response = await applySecurityHeaders(request, new Response(null, { status: 405, headers: { Allow: "POST" } }));
+        scheduleAudit(response);
+        return response;
       }
       try {
-        return await applySecurityHeaders(request, await handleClientErrorReport(request));
+        const response = await applySecurityHeaders(request, await handleClientErrorReport(request));
+        scheduleAudit(response);
+        return response;
       } catch (error) {
         console.error("[ElooGo browser error intake failed]", error);
         return await applySecurityHeaders(request, new Response(null, { status: 500 }));
@@ -203,7 +216,9 @@ export default {
       console.error(error);
       response = new Response(renderErrorPage(), { status: 500, headers: { "content-type": "text/html; charset=utf-8" } });
     }
-    return await applySecurityHeaders(request, response);
+    const secured = await applySecurityHeaders(request, response);
+    scheduleAudit(secured);
+    return secured;
   },
   async scheduled(_controller: { cron: string; scheduledTime: number }, _env: unknown, ctx: { waitUntil: (promise: Promise<unknown>) => void }) {
     ctx.waitUntil((async () => {
