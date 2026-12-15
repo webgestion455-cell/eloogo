@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bot, Check, ChevronDown, ExternalLink, LoaderCircle, MessageCircle, Send, Sparkles, X, CheckCircle2 } from "lucide-react";
+import { Bot, Check, ExternalLink, LoaderCircle, Send, Sparkles, X, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getPublicSupportMessages, startPublicSupportChat, sendPublicSupportMessage, closePublicSupportChat } from "@/lib/public-support-chat.functions";
@@ -60,6 +60,7 @@ export function ElooGoPublicAssistant() {
   const conversation = supportMessages.data?.conversation as { status?: string; assigned_to?: string | null; assigned_department?: string | null } | undefined;
   const supportRows = (supportMessages.data?.messages ?? []) as PublicMessage[];
   const supportIsClosed = conversation?.status === "resolved";
+  useEffect(() => { if (token && supportMessages.data?.conversation) setSupportStarted(supportMessages.data.conversation.status !== "resolved"); }, [token, supportMessages.data?.conversation?.status]);
   const agentJoined = Boolean(conversation?.assigned_to);
 
   useEffect(() => {
