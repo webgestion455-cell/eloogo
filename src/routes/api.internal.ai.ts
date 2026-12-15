@@ -156,9 +156,9 @@ async function handle(request: Request) {
 
     const engine = getRuntimeService("INTELLIGENCE_ENGINE");
     let intent: Record<string, any> = body.context === "marketplace"
-      ? { intent: "marketplace_search", query: body.message, filters: { max_price: Number(body.message.match(/(?:moins de|sous|maximum|max)\\s*([0-9][0-9 .]*)\\s*(?:f\\s*cfa|fcfa|f cfa|f)?/i)?.[1]?.replace(/[ .]/g, "") ?? 0) } }
+      ? { intent: "marketplace_search", query: body.message, filters: { max_price: Number(body.message.match(/(?:moins de|sous|maximum|max)\s*([0-9][0-9 .]*)\s*(?:f\s*cfa|fcfa|f cfa|f)?/i)?.[1]?.replace(/[ .]/g, "") ?? 0) } }
       : body.context === "dashboard"
-        ? { intent: "audit_analysis", filters: { period_days: Number(body.message.match(/([0-9]{1,3})\\s*jours?/i)?.[1] ?? 30) } }
+        ? { intent: "audit_analysis", filters: { period_days: Number(body.message.match(/([0-9]{1,3})\s*jours?/i)?.[1] ?? 30) } }
         : { intent: body.context === "live_chat" ? "live_chat_assistance" : "general_question", filters: {} };
 
     if (engine) {
