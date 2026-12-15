@@ -190,15 +190,29 @@ function InvesTradePage() {
       // from the main SaaS. Both clients use the same Supabase project and JWT;
       // this prevents a platform administrator being silently treated as a new
       // investor simply because InvesTrade has its own persistence key.
-      if (!error && !sessionData.session) {
+      if (!error) {
         const { data: platformSession } = await supabase.auth.getSession();
-        if (platformSession.session) {
-          const bridged = await db.auth.setSession({
-            access_token: platformSession.session.access_token,
-            refresh_token: platformSession.session.refresh_token,
-          });
-          if (!bridged.error) {
-            sessionData = { session: bridged.data.session, user: bridged.data.user } as typeof sessionData;
+        const platformUser = platformSession.session?.user;
+        if (platformSession.session && platformUser) {
+          const { data: adminRole } = await supabase.from("user_roles")
+            .select("role").eq("user_id", platformUser.id).eq("role", "admin").maybeSingle();
+          const currentTradeUserId = sessionData.session?.user?.id;
+          if (adminRole?.role === "admin" && currentTradeUserId !== platformUser.id) {
+            const bridged = await db.auth.setSession({
+              access_token: platformSession.session.access_token,
+              refresh_token: platformSession.session.refresh_token,
+            });
+            if (!bridged.error) {
+              sessionData = { session: bridged.data.session, user: bridged.data.user } as typeof sessionData;
+            }
+          } else if (!sessionData.session && platformSession.session) {
+            const bridged = await db.auth.setSession({
+              access_token: platformSession.session.access_token,
+              refresh_token: platformSession.session.refresh_token,
+            });
+            if (!bridged.error) {
+              sessionData = { session: bridged.data.session, user: bridged.data.user } as typeof sessionData;
+            }
           }
         }
       }
