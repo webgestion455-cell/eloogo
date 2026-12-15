@@ -199,9 +199,10 @@ async function normalizeApiNotFoundResponse(request: Request, response: Response
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     const requestStartedAt = Date.now();
+    const auditRequest = request.clone();
     configureRuntimeBindings(env);
     const scheduleAudit = (response: Response) => {
-      const task = recordHttpRequestEvent(request, response, Date.now() - requestStartedAt)
+      const task = recordHttpRequestEvent(auditRequest, response, Date.now() - requestStartedAt)
         .catch((error) => console.error("[ElooGo runtime audit] request event could not be persisted", error));
       const execution = ctx as { waitUntil?: (promise: Promise<unknown>) => void };
       if (typeof execution?.waitUntil === "function") execution.waitUntil(task);
