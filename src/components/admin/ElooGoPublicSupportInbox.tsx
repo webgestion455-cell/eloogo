@@ -24,7 +24,9 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
   const [department, setDepartment] = useState("support");
   const [assignee, setAssignee] = useState("");
   const [assigning, setAssigning] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { void supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null)); }, []);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selectedId) } }));
   }, [selectedId]);
@@ -116,6 +118,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
     const html = body.trim();
     const plainText = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
     if (!selected || !plainText || sending || selected.status === "resolved") return;
+    if (!selected.assigned_to || selected.assigned_to !== currentUserId) return toast.error("Seul le conseiller responsable peut répondre. Prenez en charge la conversation ou attendez sa réattribution.");
     const content = "[[ELOOGO_HTML_V1]]:" + html;
     if (content.length > 20000) {
       toast.error("Le message est trop long. Raccourcissez-le avant l’envoi.");
@@ -125,6 +128,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
     try {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) throw new Error("Session expirée. Reconnectez-vous.");
+      if (selected.assigned_to !== userData.user.id) throw new Error("Cette conversation est prise en charge par un autre conseiller.");
       const { error } = await dbAny.from("eloogo_public_support_messages").insert({
         conversation_id: selected.id, sender_type: "eloogo", sender_id: userData.user.id, body: content,
       });
@@ -208,7 +212,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
             {(messages.data ?? []).map(message => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id ?? ""} body={message.body} createdAt={message.created_at} businessName="ElooGo" visitorName={selected.visitor_name} agent={(agents.data ?? []).find(agent => agent.user_id === message.sender_id)} />)}
             <div ref={bottomRef}/>
           </div>
-          {selected.status!=="resolved"&&<form onSubmit={reply} className="max-h-[48dvh] shrink-0 space-y-2 overflow-y-auto overscroll-contain border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:max-h-[46dvh] sm:p-4"><SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" size="sm" className="rounded-xl" disabled={sending || !body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}Envoyer</Button></div></form>}
+          {selected.status!=="resolved" && (selected.assigned_to === currentUserId ? <form onSubmit={reply} className="max-h-[48dvh] shrink-0 space-y-2 overflow-y-auto overscroll-contain border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:max-h-[46dvh] sm:p-4"><SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" size="sm" className="rounded-xl" disabled={sending || !body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}Envoyer</Button></div></form> : <div className="border-t bg-muted/30 p-3 text-center text-xs text-muted-foreground">{selected.assigned_to ? "Cette conversation est réservée au conseiller qui l’a prise en charge." : "Prenez en charge cette conversation pour pouvoir répondre."}</div>)}
         </>}
       </div>
     </div>
