@@ -87,7 +87,12 @@ export function ElooGoPublicAssistant() {
         body: JSON.stringify({ context: "public_support", message: question, history }),
       });
       const result = await response.json() as { answer?: string; error?: string; requires_handoff?: boolean; links?: Array<{label:string;href:string}> };
-      if (!response.ok) throw new Error(result.error || "assistant_unavailable");
+      if (!response.ok) {
+        if (result.error === "daily_quota_reached") {
+          throw new Error(result.message || "La limite quotidienne de l’assistant est atteinte. Réessayez plus tard.");
+        }
+        throw new Error(result.error || "assistant_unavailable");
+      }
       setItems((current) => [...current, { id: crypto.randomUUID(), role: "assistant", text: result.answer || "Je n’ai pas pu formuler une réponse fiable. Je peux vous orienter vers notre équipe.", links: result.links }]);
       if (result.requires_handoff) { setHandoff(true); setPendingHandoffMessage(question); }
     } catch {
