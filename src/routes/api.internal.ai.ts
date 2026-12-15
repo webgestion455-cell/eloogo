@@ -190,8 +190,8 @@ async function handle(request: Request) {
         })();
     const { data: quotaAllowed, error: quotaError } = await db.rpc("consume_ai_daily_quota", {
       p_principal_key: quotaPrincipal,
-      p_user_limit: session?.userId ? 20 : 10,
-      p_global_limit: 60,
+      p_user_limit: session?.userId ? 20 : 30,
+      p_global_limit: 200,
     });
     if (quotaError || quotaAllowed !== true) {
       await recordRuntimeEvent({
