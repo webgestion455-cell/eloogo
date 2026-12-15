@@ -17,7 +17,7 @@ async function adminClient() {
 }
 async function findConversation(admin: any, token: string) {
   const { data, error } = await admin.from("eloogo_public_support_conversations")
-    .select("id,status,visitor_name,visitor_email,subject,last_message_at")
+    .select("id,status,visitor_name,visitor_email,subject,last_message_at,assigned_to,assigned_department,handoff_requested_at")
     .eq("visitor_token_hash", await hashToken(token)).maybeSingle();
   if (error) throw new Error("public_support_unavailable");
   return data;
@@ -39,7 +39,7 @@ export const startPublicSupportChat = createServerFn({ method: "POST" })
     const token = randomToken();
     const { data: conversation, error } = await admin.from("eloogo_public_support_conversations").insert({
       visitor_token_hash: await hashToken(token), visitor_name: data.name, visitor_email: data.email ?? null,
-      subject: "Question d’un visiteur ElooGo", status: "open",
+      subject: "Assistance demandée depuis l’assistant ElooGo", status: "open", handoff_requested_at: new Date().toISOString(),
     }).select("id,status").single();
     if (error || !conversation) throw new Error("public_support_unavailable");
     const { error: firstMessageError } = await admin.from("eloogo_public_support_messages").insert({
@@ -49,6 +49,20 @@ export const startPublicSupportChat = createServerFn({ method: "POST" })
     if (firstMessageError) throw new Error("public_support_unavailable");
     return { token, conversationId: conversation.id, displayName: data.name, status: conversation.status };
   });
+export const closePublicSupportChat = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: tokenSchema }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await adminClient();
+    const conversation = await findConversation(admin, data.token);
+    if (!conversation) throw new Error("public_support_session_expired");
+    if (conversation.status === "resolved") return { ok: true, alreadyClosed: true };
+    const { error } = await admin.from("eloogo_public_support_conversations").update({
+      status: "resolved", closed_at: new Date().toISOString(), closed_by: "visitor", updated_at: new Date().toISOString(),
+    }).eq("id", conversation.id).neq("status", "resolved");
+    if (error) throw new Error("public_support_close_failed");
+    return { ok: true, alreadyClosed: false };
+  });
+
 export const getPublicSupportMessages = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({ token: tokenSchema }).parse(input))
   .handler(async ({ data }) => {
