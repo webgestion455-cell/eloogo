@@ -17,6 +17,7 @@ import { bottomNavFor, navFor, roleLabel } from "@/modules/registry";
 import { TenantProvider, makeCtx, type Tenant } from "@/modules/tenant-context";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { ElooGoSupportChat } from "@/components/support/ElooGoSupportChat";
+import { TenantIntelligenceAssistant } from "@/components/support/TenantIntelligenceAssistant";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/app/$slug")({
@@ -238,6 +239,7 @@ function TenantLayout() {
           <button onClick={() => setOpen(true)} className="group min-w-0 flex flex-col items-center justify-center gap-1.5 rounded-2xl px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-all duration-200 hover:bg-muted/70 hover:text-foreground sm:text-[11px]"><span className="grid h-8 w-10 place-items-center rounded-xl"><MoreHorizontal className="h-[19px] w-[19px] stroke-[1.8]" /></span><span className="leading-none">Plus</span></button>
         </nav>}
       </div>
+      {!isPaymentRoute && <TenantIntelligenceAssistant />}
       {data.role === "owner" && pathname === `/app/${slug}` && <ElooGoSupportChat />}
     </TenantProvider>
   );
