@@ -73,6 +73,7 @@ function IntelligencePage() {
           forbidden: "Votre compte ne possède pas les permissions nécessaires pour consulter ces données.",
           intelligence_engine_unavailable: "Le moteur d'analyse ElooGo est temporairement indisponible.",
           audit_data_unavailable: "Les journaux de cet espace ne sont pas disponibles actuellement.",
+          daily_quota_reached: "La limite gratuite quotidienne est atteinte. Réessayez demain.",
         };
         throw new Error(messages[payload.error ?? ""] ?? "L'assistant n'a pas pu traiter cette demande.");
       }
