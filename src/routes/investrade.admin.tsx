@@ -81,11 +81,18 @@ function InvesTradeAdminPage() {
     if (!user) { setAllowed(false); setQueues(emptyQueues); return; }
     void (async () => {
       try {
-        await db.rpc("investrade_claim_initial_admin");
-        const { data, error } = await db.from("investrade_admins").select("user_id").eq("user_id", user.id).maybeSingle();
-        if (error) throw error;
+        const { error: claimError } = await db.rpc("investrade_claim_initial_admin");
+        if (claimError) throw claimError;
+        const [membershipResult, platformRoleResult] = await Promise.all([
+          db.from("investrade_admins").select("user_id").eq("user_id", user.id).maybeSingle(),
+          supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle(),
+        ]);
+        if (membershipResult.error) throw membershipResult.error;
+        if (platformRoleResult.error) throw platformRoleResult.error;
         if (!alive) return;
-        const membership = Boolean(data?.user_id);
+        // ElooGo platform admins are authorized for the InvesTrade backoffice
+        // even if the product-specific membership row needs to be repaired.
+        const membership = Boolean(membershipResult.data?.user_id) || platformRoleResult.data?.role === "admin";
         setAllowed(membership);
         if (membership) await loadQueues();
       } catch (error: any) {
