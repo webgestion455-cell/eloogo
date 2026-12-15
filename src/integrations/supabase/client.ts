@@ -34,13 +34,13 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(requestUrl, window.location.origin);
-        const match = url.pathname.match(/^\\/(rest\\/v1\\/[a-zA-Z0-9_]+|storage\\/v1\\/object\\/(?:public|sign|upload)\\/[a-zA-Z0-9_-]+)/);
+        const match = url.pathname.match(/^\/(rest\/v1\/[a-zA-Z0-9_]+|storage\/v1\/object\/(?:public|sign|upload)\/[a-zA-Z0-9_-]+)/);
         if (match) {
           const tenantFilter = url.searchParams.get('tenant_id') ?? url.searchParams.get('tenantId');
-          const tenantId = tenantFilter?.match(/(?:eq\\.)?([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/i)?.[1];
+          const tenantId = tenantFilter?.match(/(?:eq\.)?([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/i)?.[1];
           const telemetryHeaders = new Headers({ 'content-type': 'application/json' });
           const authorization = headers.get('Authorization');
-          if (authorization && /^Bearer\\s+/i.test(authorization) && authorization !== `Bearer ${supabaseKey}`) {
+          if (authorization && /^Bearer\s+/i.test(authorization) && authorization !== `Bearer ${supabaseKey}`) {
             telemetryHeaders.set('Authorization', authorization);
           }
           void fetch('/api/runtime-telemetry', {
