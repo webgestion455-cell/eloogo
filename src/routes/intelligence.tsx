@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { Bot, ChevronDown, CirclePlus, Command, Menu, PanelLeftClose, Send, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
+import { Bot, ChevronDown, CirclePlus, Menu, Send, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 type AssistantContext = "general" | "marketplace" | "dashboard" | "live_chat";
 type Product = { id: string; title: string; price_minor: number; currency?: string; store?: string | null; product_url: string; store_url?: string | null; variant?: string | null };
 type AssistantResult = { assistant?: string; answer?: string; error?: string; generation_provider?: string; model?: string | null; products?: Product[]; total_events_available?: number; events_truncated?: boolean; period_days?: number };
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; result?: AssistantResult };
+type ChatThread = { id: string; title: string; context: AssistantContext; tenantId: string; messages: ChatMessage[]; updatedAt: string };
 const CONTEXTS: Array<{value:AssistantContext;label:string;description:string}> = [
   { value:"general", label:"Assistant général", description:"Questions, réflexion et accompagnement" },
   { value:"marketplace", label:"Marketplace", description:"Recherche dans le catalogue publié" },
@@ -22,6 +23,8 @@ function IntelligencePage() {
   const [tenantId, setTenantId] = useState("");
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -33,10 +36,11 @@ function IntelligencePage() {
     endRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "end" });
   }, [messages, busy]);
 
-  function newChat() { setMessages([]); setQuestion(""); setError(""); inputRef.current?.focus(); }
+  function newChat() { setMessages([]); setActiveThreadId(null); setQuestion(""); setError(""); inputRef.current?.focus(); }
+  function openThread(thread: ChatThread) { setActiveThreadId(thread.id); setContext(thread.context); setTenantId(thread.tenantId); setMessages(thread.messages); setQuestion(""); setError(""); setSidebarOpen(false); }
   function changeContext(value: AssistantContext) {
     if (value === context) return;
-    setContext(value); setMessages([]); setError(""); setSettingsOpen(false);
+    setContext(value); setMessages([]); setActiveThreadId(null); setError(""); setSettingsOpen(false);
   }
 
   async function submit(event?: FormEvent) {
@@ -46,7 +50,10 @@ function IntelligencePage() {
     setBusy(true); setError(""); setQuestion("");
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content: prompt };
     const nextMessages = [...messages, userMessage];
+    const threadId = activeThreadId ?? crypto.randomUUID();
+    setActiveThreadId(threadId);
     setMessages(nextMessages);
+    setThreads((current) => { const existing = current.find((thread) => thread.id === threadId); const thread: ChatThread = { id: threadId, title: existing?.title ?? prompt.slice(0, 56), context, tenantId, messages: nextMessages, updatedAt: new Date().toISOString() }; return [thread, ...current.filter((item) => item.id !== threadId)].slice(0, 12); });
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
@@ -72,7 +79,8 @@ function IntelligencePage() {
         };
         throw new Error(messagesByCode[payload.error ?? ""] ?? "La réponse n’a pas pu être générée. Réessayez.");
       }
-      setMessages((current) => [...current, { id: crypto.randomUUID(), role:"assistant", content:payload.answer ?? "Je n’ai pas reçu de réponse exploitable.", result:payload }]);
+      const assistantMessage: ChatMessage = { id: crypto.randomUUID(), role:"assistant", content:payload.answer ?? "Je n’ai pas reçu de réponse exploitable.", result:payload };
+      setMessages((current) => { const updated = [...current, assistantMessage]; setThreads((threadsCurrent) => threadsCurrent.map((thread) => thread.id === threadId ? { ...thread, messages: updated, updatedAt: new Date().toISOString() } : thread)); return updated; });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
     } finally { setBusy(false); inputRef.current?.focus(); }
@@ -104,6 +112,7 @@ function IntelligencePage() {
           <button onClick={()=>setSettingsOpen(!settingsOpen)} className="mt-3 flex min-h-9 w-full items-center justify-between rounded-lg bg-muted/70 px-2.5 text-xs font-medium hover:bg-muted">Changer d’espace <ChevronDown className={`h-4 w-4 transition ${settingsOpen?"rotate-180":""}`}/></button>
           {settingsOpen && <div className="mt-2 grid gap-1">{CONTEXTS.map((item)=><button key={item.value} onClick={()=>changeContext(item.value)} className={`rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-muted ${context===item.value?"bg-primary/10 font-semibold text-primary":""}`}>{item.label}</button>)}</div>}
         </div>
+        {threads.length > 0 && <div className="mt-6 min-h-0 flex-1 overflow-y-auto"><div className="px-2 text-[11px] font-semibold uppercase tracking-[.14em] text-muted-foreground">Historique récent</div><div className="mt-2 grid gap-1">{threads.map((thread)=><button key={thread.id} onClick={()=>openThread(thread)} className={"rounded-xl px-3 py-2.5 text-left transition hover:bg-muted " + (activeThreadId===thread.id?"bg-primary/10 text-primary":"")}><span className="block truncate text-xs font-medium">{thread.title}</span><span className="mt-1 block truncate text-[10px] text-muted-foreground">{CONTEXTS.find((item)=>item.value===thread.context)?.label}</span></button>)}</div></div>}
         <div className="mt-auto space-y-3 p-2">
           <div className="flex items-start gap-2 rounded-xl border bg-background p-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"/><p className="text-[11px] leading-5 text-muted-foreground">Les données privées d’entreprise restent protégées par les droits de votre espace.</p></div>
           <a href="/" className="block rounded-lg px-2 py-2 text-xs text-muted-foreground transition hover:bg-muted hover:text-foreground">Retour à ElooGo</a>
@@ -133,7 +142,7 @@ function IntelligencePage() {
               <div className="mt-8 grid gap-2 sm:grid-cols-2">{suggestions.map((suggestion)=><button key={suggestion} onClick={()=>{setQuestion(suggestion);inputRef.current?.focus();}} className="group flex min-h-14 items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3 text-left text-sm transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"><span>{suggestion}</span><Send className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary"/></button>)}</div>
             </div>
           </div> : <div className="mx-auto w-full max-w-4xl space-y-7 px-3 py-6 sm:px-8 sm:py-9">
-            {messages.map((message)=><article key={message.id} className={`flex gap-3 sm:gap-4 ${message.role==="user"?"justify-end":"justify-start"}`}>
+            {messages.map((message)=><article key={message.id} className={`flex animate-in fade-in slide-in-from-bottom-2 duration-300 gap-3 sm:gap-4 ${message.role==="user"?"justify-end":"justify-start"}`}>
               {message.role==="assistant" && <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Bot className="h-4 w-4"/></span>}
               <div className={`min-w-0 max-w-[min(92%,760px)] ${message.role==="user"?"rounded-3xl rounded-br-lg bg-muted px-4 py-3 sm:px-5":"flex-1"}`}>
                 {message.role==="assistant" && <p className="mb-2 text-xs font-semibold text-primary">ElooGo Intelligence</p>}
