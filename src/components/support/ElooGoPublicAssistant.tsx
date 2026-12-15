@@ -11,7 +11,7 @@ import { getPublicSupportMessages, startPublicSupportChat, sendPublicSupportMess
 type ChatItem = { id: string; role: "user" | "assistant"; text: string; links?: Array<{label:string;href:string}> };
 type PublicMessage = { id: string; sender_type: "visitor" | "eloogo"; sender_id: string | null; sender_name?: string | null; body: string; created_at: string };
 const TOKEN_KEY = "eloogo-public-support-token";
-const PUBLIC_PATHS = new Set(["/", "/secteurs", "/fonctionnalites", "/tarifs", "/contact", "/assistance", "/securite", "/privacy", "/terms", "/partenaires", "/carrieres", "/telecharger-mobile"]);
+const PUBLIC_PATHS = new Set(["/", "/secteurs", "/fonctionnalites", "/tarifs", "/contact", "/assistance", "/securite", "/privacy", "/terms", "/partenaires", "/carrieres", "/telecharger-mobile", "/trust", "/status", "/developers/", "/a-propos"]);
 const WELCOME: ChatItem = { id: "welcome", role: "assistant", text: "Bonjour et bienvenue sur ElooGo. Je suis votre assistant. Je peux vous présenter la plateforme, ses secteurs, ses fonctionnalités et vous guider dans vos démarches. Comment puis-je vous aider ?" };
 const QUICK_QUESTIONS = ["Que propose ElooGo ?", "Quels secteurs sont disponibles ?", "Comment fonctionnent les tarifs ?", "Comment créer un espace ?"];
 
