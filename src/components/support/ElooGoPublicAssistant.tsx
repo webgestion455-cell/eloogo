@@ -198,7 +198,7 @@ export function ElooGoPublicAssistant() {
             </div>}
 
             {supportStarted && supportMessages.isError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">La conversation ne peut pas être actualisée. Vérifiez votre connexion.</p>}
-            {supportStarted && supportIsClosed && <div className="rounded-xl border bg-background p-3 text-sm"><p className="font-medium">Cette discussion est clôturée.</p><p className="mt-1 text-xs text-muted-foreground">Vous pouvez poursuivre avec l’assistant ou demander une nouvelle mise en relation.</p></div>}
+            {supportStarted && supportIsClosed && <div className="rounded-xl border bg-background p-3 text-sm"><p className="font-medium">Cette discussion est clôturée.</p><p className="mt-1 text-xs text-muted-foreground">Vous pouvez reprendre avec l’assistant et ouvrir une nouvelle demande si nécessaire.</p><Button type="button" variant="outline" size="sm" className="mt-3 rounded-xl" onClick={()=>{try{sessionStorage.removeItem(TOKEN_KEY);}catch{}setToken(null);setSupportStarted(false);setItems((current)=>[...current,{id:crypto.randomUUID(),role:"assistant",text:"La discussion précédente est terminée. Je reste disponible pour vos nouvelles questions."}]);}}>Continuer avec l’assistant</Button></div>}
             {items.length === 1 && !supportStarted && <div className="flex flex-wrap gap-2">{QUICK_QUESTIONS.map((question) => <button key={question} onClick={() => void askAssistant(question)} disabled={busy} className="min-h-9 rounded-full border bg-background px-3 py-2 text-left text-xs transition hover:border-primary/40 hover:bg-primary/5 disabled:opacity-50">{question}</button>)}</div>}
           </div>
 
