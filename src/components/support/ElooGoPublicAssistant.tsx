@@ -36,7 +36,7 @@ export function ElooGoPublicAssistant() {
   const messageList = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try { setToken(localStorage.getItem(TOKEN_KEY)); } catch { /* Private browsing may disable storage. */ }
+    try { setToken(sessionStorage.getItem(TOKEN_KEY)); } catch { /* Private browsing may disable storage. */ }
   }, []);
 
   const visible = PUBLIC_PATHS.has(pathname);
@@ -101,7 +101,7 @@ export function ElooGoPublicAssistant() {
     try {
       const session = await startChat({ data: { token: token ?? undefined, name: visitorName.trim() || "Visiteur ElooGo", email: visitorEmail.trim() || undefined } });
       setToken(session.token);
-      try { localStorage.setItem(TOKEN_KEY, session.token); } catch { /* Conversation remains active in memory. */ }
+      try { sessionStorage.setItem(TOKEN_KEY, session.token); } catch { /* Conversation remains active in memory. */ }
       if (pendingHandoffMessage.trim()) await sendSupportMessage({ data: { token: session.token, body: pendingHandoffMessage.trim() } });
       setSupportStarted(true);
       setHandoff(false);
@@ -136,7 +136,7 @@ export function ElooGoPublicAssistant() {
     setClosing(true);
     try {
       await closeSupportChat({ data: { token } });
-      try { localStorage.removeItem(TOKEN_KEY); } catch { /* Ignore unavailable storage. */ }
+      try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* Ignore unavailable storage. */ }
       setToken(null);
       setSupportStarted(false);
       setItems((current) => [...current, { id: crypto.randomUUID(), role: "assistant", text: "Cette discussion est clôturée. Vous pouvez continuer à poser vos questions à l’assistant ElooGo." }]);
