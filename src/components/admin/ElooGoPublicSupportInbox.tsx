@@ -209,7 +209,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
             {messages.isLoading&&<div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin"/></div>}
-            {(messages.data ?? []).map(message => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id ?? ""} body={message.body} createdAt={message.created_at} businessName="ElooGo" visitorName={selected.visitor_name} agent={(agents.data ?? []).find(agent => agent.user_id === message.sender_id)} />)}
+            {(messages.data ?? []).map(message => <div key={message.id} className="animate-in fade-in slide-in-from-bottom-2 duration-300"><SupportMessageCard senderType={message.sender_type} senderId={message.sender_id ?? ""} body={message.body} createdAt={message.created_at} businessName="ElooGo" visitorName={selected.visitor_name} agent={(agents.data ?? []).find(agent => agent.user_id === message.sender_id)} /></div>)}
             {sending && <div className="flex animate-in fade-in items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><span className="flex gap-1"><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-.2s]"/><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-.1s]"/><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary"/></span>Envoi de la réponse…</div>}
             <div ref={bottomRef}/>
           </div>
