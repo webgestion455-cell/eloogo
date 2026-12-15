@@ -97,9 +97,13 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
   return (
     <MarketingLayout>
       <PageHero eyebrow={career ? "Carrières ElooGo" : "Écosystème ElooGo"} title={career ? "Faites grandir l’expérience client avec nous." : "Construisons quelque chose d’utile, ensemble."} text={career ? "Rejoignez une équipe qui conçoit des outils numériques accessibles aux entreprises. Présentez votre parcours, vos compétences et le rôle qui vous intéresse." : "Technologie, distribution, intégration, formation ou développement commercial : partagez votre proposition de partenariat avec notre équipe."} />
-      <section className="mx-auto grid max-w-6xl gap-8 px-5 pb-20 md:grid-cols-[0.9fr_1.1fr]">
-        <Reveal className="space-y-4">
-          <div className="rounded-3xl border bg-card p-7 shadow-soft">
+      <section className="relative mx-auto w-full max-w-7xl px-4 pb-16 sm:px-6 lg:px-8 lg:pb-24">
+        <div className="relative isolate overflow-hidden rounded-[2rem] border border-border/70 bg-card/55 p-3 shadow-[0_24px_80px_-42px_rgba(20,30,50,0.22)] backdrop-blur-sm sm:p-5 lg:rounded-[2.25rem] lg:p-7">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 -z-10 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 -z-10 h-72 w-72 rounded-full bg-primary/5 blur-3xl" />
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[0.82fr_1.18fr] lg:gap-6">
+        <Reveal className="min-w-0">
+          <div className="h-full rounded-[1.5rem] border border-border/60 bg-background/75 p-5 shadow-sm sm:p-7 lg:p-8">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">{career ? <BriefcaseBusiness className="h-6 w-6" /> : <Handshake className="h-6 w-6" />}</span>
             <h2 className="mt-5 text-xl font-semibold">{career ? "Une candidature, un vrai parcours" : "Un partenariat clair et utile"}</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{career ? "Décrivez votre expérience, le poste visé et vos disponibilités. Notre équipe examine chaque dossier avec attention." : "Expliquez la valeur pour les entreprises, votre zone d’intervention et les prochaines étapes que vous imaginez."}</p>
@@ -111,7 +115,7 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
             <div className="mt-7 rounded-2xl bg-muted/60 p-4 text-sm"><p className="font-medium">Vous avez une question générale ?</p><Link to="/contact" className="mt-2 inline-flex items-center gap-1 font-medium text-primary">Contacter ElooGo <ArrowRight className="h-4 w-4" /></Link></div>
           </div>
         </Reveal>
-        <Reveal delay={80} className="rounded-3xl border bg-card p-5 shadow-soft sm:p-8">
+        <Reveal delay={80} className="min-w-0 rounded-[1.5rem] border border-border/60 bg-background/90 p-5 shadow-sm sm:p-7 lg:p-8">
           {done ? (
             <div ref={resultRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="flex min-h-80 scroll-mt-24 flex-col items-center justify-center py-10 text-center outline-none">
               <span className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="h-8 w-8" /></span>
@@ -139,6 +143,8 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
             </form>
           )}
         </Reveal>
+          </div>
+        </div>
       </section>
     </MarketingLayout>
   );
