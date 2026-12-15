@@ -151,8 +151,8 @@ export function ElooGoPublicAssistant() {
   return createPortal(
     <>
       {open ? (
-        <section role="dialog" aria-modal="true" aria-label="Assistant ElooGo" className="fixed inset-0 z-[2147483000] flex h-[100dvh] min-h-0 w-screen flex-col overflow-hidden bg-background shadow-2xl [padding-left:env(safe-area-inset-left)] [padding-right:env(safe-area-inset-right)] sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[min(82dvh,760px)] sm:w-[min(92vw,520px)] sm:rounded-3xl sm:border sm:shadow-[0_24px_80px_-24px_rgba(0,0,0,.45)]">
-          <header className="relative flex shrink-0 items-center gap-3 border-b bg-background px-4 pb-3 pt-[max(.8rem,env(safe-area-inset-top))] sm:px-5">
+        <section role="dialog" aria-modal="true" aria-label="Assistant ElooGo" className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[45] flex h-[min(70dvh,640px)] max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] min-h-[340px] w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border bg-background shadow-[0_24px_80px_-24px_rgba(0,0,0,.45)] sm:bottom-24 sm:right-6 sm:h-[min(76dvh,680px)] sm:w-[min(92vw,440px)]">
+          <header className="relative flex shrink-0 items-center gap-3 border-b bg-background px-4 pb-3 pt-3 sm:px-5">
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm"><Sparkles className="h-5 w-5" /><span className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-background bg-emerald-500" /></span>
             <div className="min-w-0 flex-1"><p className="font-semibold tracking-tight">ElooGo Intelligence</p><p className="mt-0.5 text-xs text-muted-foreground">{supportStarted && agentJoined ? "Un conseiller a rejoint la conversation" : supportStarted ? "Demande transmise à l’équipe ElooGo" : "Assistant officiel · Disponible pour vous aider"}</p></div>
             {supportStarted && !supportIsClosed && <Button type="button" variant="ghost" size="sm" onClick={() => void closeDiscussion()} disabled={closing} className="h-9 rounded-xl px-2 text-xs">{closing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}Clôturer</Button>}
@@ -209,9 +209,9 @@ export function ElooGoPublicAssistant() {
           <div className="flex shrink-0 items-center justify-center gap-2 border-t bg-background px-3 py-2 text-[10px] text-muted-foreground"><span>Les informations privées restent protégées.</span><span aria-hidden="true">·</span><a href="/intelligence" className="font-semibold text-primary underline-offset-2 hover:underline">Ouvrir le chat complet</a></div>
         </section>
       ) : (
-        <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[2147483000]">
-          <Button onClick={() => setOpen(true)} className="group flex h-14 gap-2.5 rounded-full px-5 shadow-xl transition duration-300 hover:-translate-y-1 hover:shadow-2xl" aria-expanded={open} aria-label="Ouvrir ElooGo Intelligence">
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-primary-foreground/15 transition group-hover:rotate-6"><Sparkles className="h-5 w-5" /></span><span>ElooGo Intelligence</span>
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[45] sm:bottom-6 sm:right-6">
+          <Button onClick={() => setOpen(true)} className="group flex h-12 gap-2 rounded-full px-4 text-sm shadow-xl transition duration-300 hover:-translate-y-1 hover:shadow-2xl" aria-expanded={open} aria-label="Ouvrir ElooGo Intelligence">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-primary-foreground/15 transition group-hover:rotate-6"><Sparkles className="h-5 w-5" /></span><span>IA ElooGo</span>
           </Button>
         </div>
       )}
