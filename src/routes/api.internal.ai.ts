@@ -26,7 +26,7 @@ function redactForModel(value: unknown, key = ""): unknown {
     return Object.fromEntries(Object.entries(value as Record<string, unknown>).slice(0, 60)
       .map(([childKey, childValue]) => [childKey, redactForModel(childValue, childKey)]));
   }
-  if (typeof value === "string") return value.slice(0, 700).replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, "Bearer [donnée masquée]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email masqué]");
+  if (typeof value === "string") return value.slice(0, 700).replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [donnée masquée]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email masqué]");
   return value;
 }
 
