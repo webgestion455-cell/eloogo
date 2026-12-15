@@ -10,7 +10,7 @@ import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { Input } from "@/components/ui/input";
 import { formatMessageDate } from "@/lib/message-date";
 
-type PublicThread = { id: string; visitor_name: string; visitor_email: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message_at: string; last_message_preview: string | null; created_at: string };
+type PublicThread = { id: string; visitor_name: string; visitor_email: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message_at: string; last_message_preview: string | null; created_at: string; assigned_to: string | null; assigned_department: string | null; handoff_requested_at: string | null };
 type PublicMessage = { id: string; conversation_id: string; sender_type: "visitor" | "eloogo"; sender_id: string | null; body: string; created_at: string };
 const dbAny = db as any;
 
@@ -21,6 +21,9 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [composerResetKey, setComposerResetKey] = useState(0);
+  const [department, setDepartment] = useState("support");
+  const [assignee, setAssignee] = useState("");
+  const [assigning, setAssigning] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selectedId) } }));
@@ -31,7 +34,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
     refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_public_support_conversations")
-        .select("id,visitor_name,visitor_email,subject,status,last_message_at,last_message_preview,created_at")
+        .select("id,visitor_name,visitor_email,subject,status,last_message_at,last_message_preview,created_at,assigned_to,assigned_department,handoff_requested_at")
         .order("last_message_at", { ascending: false }).limit(300);
       if (error) throw error;
       return (data ?? []) as PublicThread[];
@@ -73,6 +76,40 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
     return () => { void supabase.removeChannel(channel); };
   }, [selectedId, qc]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.data?.length, selectedId]);
+
+  async function claimConversation() {
+    if (!selected || assigning || selected.assigned_to) return;
+    setAssigning(true);
+    try {
+      const { data, error } = await db.rpc("claim_eloogo_public_support_conversation", {
+        p_conversation_id: selected.id, p_department: department,
+      });
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      if (!result?.claimed) toast.info("Cette conversation vient d’être prise en charge par un autre conseiller.");
+      else toast.success("Vous êtes maintenant responsable de cette conversation.");
+      await qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] });
+      await qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-messages", selected.id] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de prendre cette conversation en charge.");
+    } finally { setAssigning(false); }
+  }
+
+  async function assignConversation() {
+    if (!selected || assigning || !selected.assigned_to) return;
+    setAssigning(true);
+    try {
+      const { data, error } = await db.rpc("assign_eloogo_public_support_conversation", {
+        p_conversation_id: selected.id, p_assignee: assignee || null, p_department: department,
+      });
+      if (error) throw error;
+      if (data !== true) throw new Error("La conversation n’est plus disponible.");
+      toast.success(assignee ? "La conversation a été réattribuée." : "Le département a été mis à jour.");
+      await qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de modifier l’affectation.");
+    } finally { setAssigning(false); }
+  }
 
   async function reply(event: React.FormEvent) {
     event.preventDefault();
@@ -150,7 +187,21 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
         {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageCircle className="h-8 w-8"/><p className="mt-3 text-sm">Sélectionnez un visiteur pour répondre.</p></div> : <>
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-background p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:gap-3 sm:p-4">
             <div className="flex min-w-0 flex-1 items-center gap-3"><Button type="button" size="icon" variant="ghost" onClick={() => setSelectedId(null)} aria-label="Retour à la liste des visiteurs" title="Retour à la liste" className="shrink-0 rounded-full"><ArrowLeft className="h-5 w-5"/></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.visitor_name}</p><p className="truncate text-xs text-muted-foreground">{selected.visitor_email ?? "Visiteur du site public"}</p></div></div>
-            <div className="ml-auto flex shrink-0 items-center gap-2">{selected.status==="resolved" ? <Button size="sm" variant="outline" onClick={()=>void setStatus("open")}><RotateCcw className="mr-1.5 h-3.5 w-3.5"/>Rouvrir</Button> : <Button size="sm" variant="outline" onClick={()=>void setStatus("resolved")}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5"/>Clôturer</Button>}</div>
+            <div className="flex w-full flex-wrap items-center gap-2 border-t pt-2 sm:w-auto sm:border-0 sm:pt-0">
+              {selected.assigned_to ? <span className="mr-auto text-xs text-muted-foreground sm:mr-1">Pris en charge par {(agents.data ?? []).find(agent => agent.user_id === selected.assigned_to)?.display_name ?? "un conseiller"} · {selected.assigned_department ?? "Support"}</span> : <span className="mr-auto text-xs text-amber-700 dark:text-amber-400">En attente d’un conseiller</span>}
+              {selected.status!=="resolved" && !selected.assigned_to && <Button size="sm" onClick={()=>void claimConversation()} disabled={assigning} className="rounded-xl">{assigning?<Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/>:<CheckCircle2 className="mr-1.5 h-3.5 w-3.5"/>}Prendre en charge</Button>}
+              {selected.status!=="resolved" && selected.assigned_to && <div className="flex flex-wrap items-center gap-1.5">
+                <select value={department} onChange={e=>setDepartment(e.target.value)} aria-label="Département de support" className="h-9 max-w-32 rounded-lg border bg-background px-2 text-xs">
+                  <option value="support">Support</option><option value="technical">Technique</option><option value="account">Comptes</option><option value="billing">Facturation</option><option value="product">Produit</option>
+                </select>
+                <select value={assignee} onChange={e=>setAssignee(e.target.value)} aria-label="Réattribuer à un conseiller" className="h-9 max-w-40 rounded-lg border bg-background px-2 text-xs">
+                  <option value="">Département uniquement</option>
+                  {(agents.data ?? []).map(agent=><option key={agent.user_id} value={agent.user_id}>{agent.display_name}</option>)}
+                </select>
+                <Button size="sm" variant="outline" onClick={()=>void assignConversation()} disabled={assigning} className="rounded-xl">Affecter</Button>
+              </div>}
+              {selected.status==="resolved" ? <Button size="sm" variant="outline" onClick={()=>void setStatus("open")}><RotateCcw className="mr-1.5 h-3.5 w-3.5"/>Rouvrir</Button> : <Button size="sm" variant="outline" onClick={()=>void setStatus("resolved")}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5"/>Clôturer</Button>}
+            </div>
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
             {messages.isLoading&&<div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin"/></div>}
