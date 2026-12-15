@@ -309,7 +309,7 @@ async function handle(request: Request) {
     }
 
     if (body.context === "public_support") {
-      const handoffRequested = /\b(parler|parler à|mettre en relation|être mis en relation|contacter|joindre|avoir|demander)\b.{0,55}\b(agent|conseiller|humain|support|assistance|équipe|equipe|personne réelle|service client)\b|\b(agent humain|conseiller humain|support humain|assistance humaine|un humain|une personne)\b/i.test(body.message);
+      const handoffRequested = /\b(parler|discuter|échanger|mettre en relation|être mis en relation|contacter|joindre|avoir|demander|souhaiter|voudrais|veux)\b.{0,70}\b(agent|conseiller|humain|support|assistance|équipe|equipe|personne réelle|service client)\b|\b(agent humain|conseiller humain|support humain|assistance humaine|un humain|une personne|un conseiller|un agent|parler à quelqu.un|parler à une personne)\b/i.test(body.message);
       if (handoffRequested) {
         return Response.json({ assistant: "ElooGo Intelligence", status: "handoff_confirmation", requires_handoff: true,
           answer: "Je peux vous mettre en relation avec un conseiller ElooGo. Souhaitez-vous qu’un membre de notre équipe prenne le relais ?" }, { headers: noStore });
