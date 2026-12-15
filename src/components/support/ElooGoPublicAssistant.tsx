@@ -84,7 +84,7 @@ export function ElooGoPublicAssistant() {
 
   async function askAssistant(question: string) {
     const userItem: ChatItem = { id: crypto.randomUUID(), role: "user", text: question };
-    const history = [...items.filter((item) => item.id !== "welcome"), userItem].slice(-20).map((item) => ({ role: item.role, content: item.text }));
+    const history = items.slice(-20).map((item) => ({ role: item.role, content: item.text }));
     setItems((current) => [...current, userItem]);
     setBusy(true);
     try {
