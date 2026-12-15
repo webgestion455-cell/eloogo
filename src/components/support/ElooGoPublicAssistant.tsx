@@ -7,7 +7,6 @@ import { Bot, Check, ExternalLink, LoaderCircle, Send, Sparkles, X, CheckCircle2
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getPublicSupportMessages, startPublicSupportChat, sendPublicSupportMessage, closePublicSupportChat } from "@/lib/public-support-chat.functions";
-import { supabase } from "@/integrations/supabase/client";
 
 type ChatItem = { id: string; role: "user" | "assistant"; text: string; links?: Array<{label:string;href:string}> };
 type PublicMessage = { id: string; sender_type: "visitor" | "eloogo"; sender_id: string | null; sender_name?: string | null; body: string; created_at: string };
@@ -27,7 +26,6 @@ export function ElooGoPublicAssistant() {
   const [input, setInput] = useState("");
   const [items, setItems] = useState<ChatItem[]>([WELCOME]);
   const [busy, setBusy] = useState(false);
-  const [isPublicVisitor, setIsPublicVisitor] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [handoff, setHandoff] = useState(false);
   const [pendingHandoffMessage, setPendingHandoffMessage] = useState("");
@@ -38,17 +36,11 @@ export function ElooGoPublicAssistant() {
   const messageList = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let active = true;
-    void supabase.auth.getSession().then(({ data }) => { if (active) setIsPublicVisitor(!data.session); });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsPublicVisitor(!session);
-      if (session) setOpen(false);
-    });
     try { setToken(localStorage.getItem(TOKEN_KEY)); } catch { /* Private browsing may disable storage. */ }
-    return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
 
-  const visible = isPublicVisitor && PUBLIC_PATHS.has(pathname);
+  const visible = PUBLIC_PATHS.has(pathname);
+
   const supportMessages = useQuery({
     queryKey: ["eloogo-public-support-messages", token],
     enabled: Boolean(token),
