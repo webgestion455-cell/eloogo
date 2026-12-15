@@ -80,7 +80,9 @@ function IntelligencePage() {
         throw new Error(messagesByCode[payload.error ?? ""] ?? "La réponse n’a pas pu être générée. Réessayez.");
       }
       const assistantMessage: ChatMessage = { id: crypto.randomUUID(), role:"assistant", content:payload.answer ?? "Je n’ai pas reçu de réponse exploitable.", result:payload };
-      setMessages((current) => { const updated = [...current, assistantMessage]; setThreads((threadsCurrent) => threadsCurrent.map((thread) => thread.id === threadId ? { ...thread, messages: updated, updatedAt: new Date().toISOString() } : thread)); return updated; });
+      const updatedMessages = [...nextMessages, assistantMessage];
+      setMessages(updatedMessages);
+      setThreads((threadsCurrent) => threadsCurrent.map((thread) => thread.id === threadId ? { ...thread, messages: updatedMessages, updatedAt: new Date().toISOString() } : thread));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
     } finally { setBusy(false); inputRef.current?.focus(); }
