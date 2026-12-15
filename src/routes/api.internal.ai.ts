@@ -24,6 +24,9 @@ async function handle(request: Request) {
     if (error || !tenant || tenant.status !== "active") {
       return Response.json({ error: "tenant_unavailable" }, { status: 404 });
     }
+    const { data: membership, error: membershipError } = await db.from("tenant_members")
+      .select("id").eq("tenant_id", body.tenantId).eq("user_id", session.userId).maybeSingle();
+    if (membershipError || !membership) return Response.json({ error: "forbidden" }, { status: 403 });
     if (body.context === "dashboard") {
       const permission = tenant.sector === "school" ? "school.manage" : "dashboard.view";
       if (!(await authorizeTenantPermission(db, body.accessToken, session.userId, body.tenantId, permission))) {
