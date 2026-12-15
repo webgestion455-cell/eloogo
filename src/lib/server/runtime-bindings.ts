@@ -15,16 +15,22 @@ type RuntimeBindings = {
 type RuntimeServiceName = "DISTRIBUTED_ENGINE" | "ELIXIR_ENGINE" | "FRAUD_ENGINE" | "INTELLIGENCE_ENGINE";
 
 let runtimeBindings: RuntimeBindings | undefined;
+const RUNTIME_ENV_KEY = "__ELOOGO_WORKER_RUNTIME_ENV__";
+function sharedRuntimeBindings(): RuntimeBindings | undefined {
+  const shared = (globalThis as any)[RUNTIME_ENV_KEY] as RuntimeBindings | undefined;
+  return shared && typeof shared === "object" ? shared : runtimeBindings;
+}
 
 /** Bindings and secrets are scoped to the active Worker request environment. */
 export function configureRuntimeBindings(env: unknown): void {
   if (env && typeof env === "object") {
     runtimeBindings = env as RuntimeBindings;
+    (globalThis as any)[RUNTIME_ENV_KEY] = runtimeBindings;
   }
 }
 
 export function getRuntimeService(name: RuntimeServiceName, context: { tenantId?: string | null; actorId?: string | null } = {}): ServiceBinding | null {
-  const service = runtimeBindings?.[name];
+  const service = sharedRuntimeBindings()?.[name];
   if (!service) return null;
   return {
     async fetch(input: Request | string, init?: RequestInit): Promise<Response> {
@@ -75,6 +81,6 @@ function safePath(value: string): string {
 
 /** Secrets are read only on the server and are never serialized to the client. */
 export function getRuntimeSecret(name: "GROQ_API_KEY"): string | null {
-  const value = runtimeBindings?.[name];
+  const value = sharedRuntimeBindings()?.[name];
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
