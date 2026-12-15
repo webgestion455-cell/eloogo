@@ -46,6 +46,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
     if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) setSelectedId(initialConversationId);
   }, [initialConversationId, threads.data]);
   const selected = (threads.data ?? []).find((item) => item.id === selectedId) ?? null;
+  useEffect(() => { if (selected) { setDepartment(selected.assigned_department ?? "support"); setAssignee(""); } }, [selected?.id, selected?.assigned_department]);
   const agents = useQuery({
     queryKey: ["platform-support-agents-public-visitor"],
     staleTime: 60_000,
