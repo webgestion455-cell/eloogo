@@ -142,7 +142,10 @@ function IntelligencePage() {
             <button onClick={()=>setSidebarOpen(true)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-muted md:hidden" aria-label="Ouvrir le panneau"><Menu className="h-4 w-4"/></button>
             <div className="min-w-0"><p className="truncate text-sm font-semibold">ElooGo Intelligence</p><p className="truncate text-[11px] text-muted-foreground">{activeContext.label}</p></div>
           </div>
-          <button onClick={newChat} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"><CirclePlus className="h-4 w-4"/><span className="hidden sm:inline">Nouvelle conversation</span></button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button onClick={newChat} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"><CirclePlus className="h-4 w-4"/><span className="hidden sm:inline">Nouvelle conversation</span></button>
+            <a href="/" aria-label="Fermer ElooGo Intelligence" title="Retour à ElooGo" className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"><X className="h-4 w-4"/></a>
+          </div>
         </header>
 
         {(context==="dashboard" || context==="live_chat") && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-3 py-2 sm:px-5">
