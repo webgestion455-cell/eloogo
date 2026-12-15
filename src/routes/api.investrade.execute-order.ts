@@ -72,7 +72,7 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
       POST: async ({ request }) => {
         try {
           const authorization = request.headers.get("authorization") || "";
-          const token = authorization.replace(/^Bearer\\s+/i, "").trim();
+          const token = authorization.replace(/^Bearer\s+/i, "").trim();
           if (!token) return json({ error: "authentication_required" }, 401);
           const userResponse = await fetch(env("SUPABASE_URL") + "/auth/v1/user", {
             headers: { apikey: env("SUPABASE_PUBLISHABLE_KEY") || env("VITE_SUPABASE_PUBLISHABLE_KEY"), Authorization: "Bearer " + token },
