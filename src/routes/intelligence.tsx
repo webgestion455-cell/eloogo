@@ -50,7 +50,7 @@ function IntelligencePage() {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
-      if (context !== "marketplace" && !accessToken) throw new Error("Connectez-vous à votre compte ElooGo pour utiliser cet espace.");
+      if ((context === "dashboard" || context === "live_chat") && !accessToken) throw new Error("Connectez-vous à votre compte ElooGo pour utiliser cet espace.");
       if ((context === "dashboard" || context === "live_chat") && !tenantId.trim()) throw new Error("Renseignez l’identifiant de votre espace entreprise.");
       const history = messages.slice(-20).map((item) => ({ role: item.role, content: item.content }));
       const response = await fetch("/api/internal/ai", {
