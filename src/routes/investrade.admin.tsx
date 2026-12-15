@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, BriefcaseBusiness, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 import { invesTradeSupabase } from "@/integrations/supabase/investradeClient";
+import { supabase } from "@/integrations/supabase/client";
 import { AdminPanel } from "./investrade";
 
 export const Route = createFileRoute("/investrade/admin")({
@@ -30,7 +31,19 @@ function InvesTradeAdminPage() {
   useEffect(() => {
     let alive = true;
     const boot = async () => {
-      const { data } = await db.auth.getSession();
+      let { data, error } = await db.auth.getSession();
+      if (!alive) return;
+      if (!error && !data.session) {
+        const { data: platformSession } = await supabase.auth.getSession();
+        if (platformSession.session) {
+          const bridged = await db.auth.setSession({
+            access_token: platformSession.session.access_token,
+            refresh_token: platformSession.session.refresh_token,
+          });
+          if (bridged.error) throw bridged.error;
+          data = { session: bridged.data.session, user: bridged.data.user } as typeof data;
+        }
+      }
       if (alive) { setUser(data.session?.user ?? null); setReady(true); }
     };
     void boot();
