@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FormEvent, useState } from "react";
+import { useState } from "react";
+import type { FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 type AssistantContext = "general" | "marketplace" | "dashboard" | "live_chat";
