@@ -121,7 +121,7 @@ export const sendPublicSupportMessage = createServerFn({ method: "POST" })
     });
     if (error) throw new Error("public_support_send_failed");
     const { error: updateError } = await admin.from("eloogo_public_support_conversations").update({
-      status: "open", last_message_at: now, last_message_preview: data.body.slice(0, 180), updated_at: now,
+      last_message_at: now, last_message_preview: data.body.slice(0, 180), updated_at: now,
     }).eq("id", conversation.id);
     if (updateError) throw new Error("public_support_send_failed");
     return { ok: true };
