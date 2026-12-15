@@ -250,6 +250,9 @@ function InvesTradePage() {
       // though the authenticated ElooGo superadmin had just been provisioned.
       const { error: adminClaimError } = await db.rpc("investrade_claim_initial_admin");
       if (adminClaimError) throw adminClaimError;
+      const { data: platformAdminRole, error: platformRoleError } = await db.from("user_roles")
+        .select("role").eq("user_id", currentUser.id).eq("role", "admin").maybeSingle();
+      if (platformRoleError) throw platformRoleError;
       const [profileResult, roleResult, ledgerResult, depositResult, withdrawalResult, orderResult, kycResult, positionResult, executionResult, reservationResult] = await Promise.all([
         db.from("investrade_profiles").select("*").eq("user_id", currentUser.id).maybeSingle(),
         db.from("investrade_admins").select("user_id").eq("user_id", currentUser.id),
@@ -281,7 +284,7 @@ function InvesTradePage() {
       setAddress(savedProfile.address || "");
       setCountry(savedProfile.country_code || "BJ");
       setRisk(savedProfile.risk_profile || "balanced");
-      const hasInvesTradeAdminAccess = (roleResult.data || []).length > 0;
+      const hasInvesTradeAdminAccess = (roleResult.data || []).length > 0 || platformAdminRole?.role === "admin";
       setIsAdmin(hasInvesTradeAdminAccess);
       if (hasInvesTradeAdminAccess) {
         const currentPath = window.location.pathname.replace(/\/+$/, "");
