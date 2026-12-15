@@ -35,6 +35,20 @@ function IntelligencePage() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "end" });
   }, [messages, busy]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const syncHeight = () => document.documentElement.style.setProperty("--eloogo-visual-height", `${Math.round(viewport?.height ?? window.innerHeight)}px`);
+    syncHeight();
+    viewport?.addEventListener("resize", syncHeight);
+    viewport?.addEventListener("scroll", syncHeight);
+    window.addEventListener("resize", syncHeight);
+    return () => {
+      viewport?.removeEventListener("resize", syncHeight);
+      viewport?.removeEventListener("scroll", syncHeight);
+      window.removeEventListener("resize", syncHeight);
+      document.documentElement.style.removeProperty("--eloogo-visual-height");
+    };
+  }, []);
 
   function newChat() { setMessages([]); setActiveThreadId(null); setQuestion(""); setError(""); inputRef.current?.focus(); }
   function openThread(thread: ChatThread) { setActiveThreadId(thread.id); setContext(thread.context); setTenantId(thread.tenantId); setMessages(thread.messages); setQuestion(""); setError(""); setSidebarOpen(false); }
@@ -101,7 +115,7 @@ function IntelligencePage() {
     : ["Présente-moi ElooGo et ses possibilités","Aide-moi à structurer une idée","Explique-moi un sujet en détail"];
 
   return (
-    <main className="relative flex h-[100dvh] min-h-0 w-full overflow-hidden bg-background text-foreground">
+    <main className="relative flex h-[var(--eloogo-visual-height,100dvh)] min-h-0 w-full overflow-hidden bg-background text-foreground">
       {sidebarOpen && <button aria-label="Fermer le panneau" onClick={()=>setSidebarOpen(false)} className="fixed inset-0 z-30 bg-black/35 md:hidden"/>}
       <aside className={`absolute inset-y-0 left-0 z-40 flex w-[min(86vw,300px)] flex-col border-r bg-muted/35 p-3 transition-transform duration-300 md:relative md:z-0 md:w-64 md:translate-x-0 ${sidebarOpen?"translate-x-0":"-translate-x-full md:translate-x-0"}`}>
         <div className="flex items-center justify-between px-2 py-2">
