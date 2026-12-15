@@ -65,9 +65,9 @@ async function generateWithGroq(
   ].join("\n");
 
   const safeQuestion = context === "public_support"
-    ? question.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[adresse e-mail masquée]")
-      .replace(/(?:\\+?\\d[\\d .()\\-]{7,}\\d)/g, "[numéro masqué]")
-      .replace(/\\b(?:otp|code de vérification|mot de passe)\\s*[:=]?\\s*[A-Z0-9-]{4,}/gi, "[information d’authentification masquée]")
+    ? question.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[adresse e-mail masquée]")
+      .replace(/(?:\+?\d[\d .()\-]{7,}\d)/g, "[numéro masqué]")
+      .replace(/\b(?:otp|code de vérification|mot de passe)\s*[:=]?\s*[A-Z0-9-]{4,}/gi, "[information d’authentification masquée]")
     : question;
   const payload = JSON.stringify({ question: safeQuestion, evidence: evidence ?? null });
   if (payload.length > 38_000) return null;
@@ -309,7 +309,7 @@ async function handle(request: Request) {
     }
 
     if (body.context === "public_support") {
-      const handoffRequested = /\\b(parler|parler à|mettre en relation|être mis en relation|contacter|joindre|avoir|demander)\\b.{0,55}\\b(agent|conseiller|humain|support|assistance|équipe|equipe|personne réelle|service client)\\b|\\b(agent humain|conseiller humain|support humain|assistance humaine|un humain|une personne)\\b/i.test(body.message);
+      const handoffRequested = /\b(parler|parler à|mettre en relation|être mis en relation|contacter|joindre|avoir|demander)\b.{0,55}\b(agent|conseiller|humain|support|assistance|équipe|equipe|personne réelle|service client)\b|\b(agent humain|conseiller humain|support humain|assistance humaine|un humain|une personne)\b/i.test(body.message);
       if (handoffRequested) {
         return Response.json({ assistant: "ElooGo Intelligence", status: "handoff_confirmation", requires_handoff: true,
           answer: "Je peux vous mettre en relation avec un conseiller ElooGo. Souhaitez-vous qu’un membre de notre équipe prenne le relais ?" }, { headers: noStore });
@@ -325,7 +325,7 @@ async function handle(request: Request) {
         curatedAnswer: knowledge?.answer ?? null,
         curatedLinks: knowledge?.links ?? [],
       };
-      const generated = await generateWithGroq(body.message, "public_support", { publicFacts, conversation_history: body.history ?? [] }, { actorId: null });
+      const generated = await generateWithGroq(body.message, "public_support", { publicFacts, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })) }, { actorId: null });
       return Response.json({ assistant: "ElooGo Intelligence", status: generated ? "answered" : "knowledge_boundary",
         answer: generated ?? knowledge?.answer ?? "Je peux vous renseigner sur les fonctionnalités publiques d’ElooGo. Pour une question liée à un compte ou nécessitant une vérification, je peux vous mettre en relation avec notre équipe.",
         links: knowledge?.links ?? [], generation_provider: generated ? "groq" : "knowledge", requires_handoff: Boolean(knowledge?.handoff) }, { headers: noStore });
