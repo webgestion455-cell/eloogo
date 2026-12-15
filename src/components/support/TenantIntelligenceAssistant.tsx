@@ -78,12 +78,12 @@ export function TenantIntelligenceAssistant() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="Ouvrir l’assistant de votre entreprise" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[55] inline-flex h-12 items-center gap-2 rounded-full border border-primary/20 bg-background/95 px-4 text-sm font-semibold text-foreground shadow-xl backdrop-blur transition duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-2xl md:bottom-5 md:right-5">
+      <button type="button" onClick={() => setOpen(true)} aria-label="Ouvrir l’assistant de votre entreprise" className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[45] inline-flex h-12 items-center gap-2 rounded-full border border-primary/20 bg-background/95 px-4 text-sm font-semibold text-foreground shadow-xl backdrop-blur transition duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-2xl md:bottom-5 md:right-5">
         <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground"><Sparkles className="h-4 w-4"/></span>
-        <span className="hidden sm:inline">Assistant IA</span>
+        <span className="hidden sm:inline">IA ElooGo</span>
       </button>
-      {open && <section role="dialog" aria-modal="true" aria-label={`Assistant de ${tenant.name}`} className="fixed inset-0 z-[2147482000] flex h-[100dvh] min-h-0 w-screen flex-col overflow-hidden bg-background shadow-2xl [padding-left:env(safe-area-inset-left)] [padding-right:env(safe-area-inset-right)] sm:inset-auto sm:bottom-20 sm:right-5 sm:h-[min(82dvh,720px)] sm:w-[min(94vw,480px)] sm:rounded-3xl sm:border">
-        <header className="flex shrink-0 items-center gap-3 border-b px-4 pb-3 pt-[max(.8rem,env(safe-area-inset-top))] sm:px-5">
+      {open && <section role="dialog" aria-modal="true" aria-label={`Assistant de ${tenant.name}`} className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[45] flex h-[min(70dvh,640px)] max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] min-h-[340px] w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border bg-background shadow-[0_24px_80px_-24px_rgba(0,0,0,.45)] sm:bottom-24 sm:right-6 sm:h-[min(76dvh,680px)] sm:w-[min(92vw,440px)]">
+        <header className="flex shrink-0 items-center gap-3 border-b px-4 pb-3 pt-3 sm:px-5">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"><Sparkles className="h-5 w-5"/></span>
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">Assistant de {tenant.name}</p><p className="text-xs text-muted-foreground">Conseils adaptés à votre secteur · {tenant.sector}</p></div>
           <Button type="button" variant="ghost" size="icon" onClick={reset} aria-label="Nouvelle conversation" className="h-9 w-9 rounded-xl"><Plus className="h-4 w-4"/></Button>
