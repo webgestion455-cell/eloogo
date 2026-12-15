@@ -214,7 +214,7 @@ export function ElooGoPublicAssistant() {
             <textarea value={input} onChange={(event)=>setInput(event.target.value)} placeholder={supportStarted && !supportIsClosed ? "Écrire à l’équipe ElooGo…" : "Posez votre question à ElooGo…"} maxLength={2000} rows={1} aria-label="Votre message" className="max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-2xl border bg-muted/30 px-4 py-3 text-sm leading-5 outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/15" disabled={busy || (supportStarted && supportIsClosed)} />
             <Button type="submit" size="icon" disabled={busy || input.trim().length < 2 || (supportStarted && supportIsClosed)} className="h-11 w-11 shrink-0 rounded-2xl shadow-sm" aria-label="Envoyer"><Send className="h-4 w-4" /></Button>
           </form>
-          <div className="shrink-0 border-t bg-background px-3 py-1.5 text-center text-[10px] text-muted-foreground">Les informations privées ne sont jamais demandées dans ce chat public.</div>
+          <div className="flex shrink-0 items-center justify-center gap-2 border-t bg-background px-3 py-2 text-[10px] text-muted-foreground"><span>Les informations privées restent protégées.</span><span aria-hidden="true">·</span><a href="/intelligence" className="font-semibold text-primary underline-offset-2 hover:underline">Ouvrir le chat complet</a></div>
         </section>
       ) : (
         <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[2147483000]">
