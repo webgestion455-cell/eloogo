@@ -484,7 +484,7 @@ function InvesTradePage() {
       // Shared across eloogo.app and www.eloogo.app so the homepage can recover
       // the product callback even if Supabase falls back to its Site URL.
       document.cookie = "eloogo_investrade_oauth=1; Domain=.eloogo.app; Path=/; Max-Age=600; SameSite=Lax; Secure";
-      const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin.replace(/\/$/, "") + "/investrade" } });
+      const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: "https://eloogo.app/investrade" } });
       if (error) throw error;
     } catch (error: any) {
       document.cookie = "eloogo_investrade_oauth=; Domain=.eloogo.app; Path=/; Max-Age=0; SameSite=Lax; Secure";
