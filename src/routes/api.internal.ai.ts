@@ -165,7 +165,7 @@ async function handle(request: Request) {
 
     let tenant: any = null;
     if (body.tenantId && body.context !== "public_support") {
-      const { data, error } = await db.from("tenants").select("id,name,sector,status,locale,currency,timezone,enabled_modules,settings").eq("id", body.tenantId).maybeSingle();
+      const { data, error } = await db.from("tenants").select("id,name,sector,status,locale,currency,timezone,enabled_modules").eq("id", body.tenantId).maybeSingle();
       if (error || !data || data.status !== "active") return Response.json({ error: "tenant_unavailable" }, { status: 404 });
       tenant = data;
       if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -313,7 +313,7 @@ async function handle(request: Request) {
         privacy: "Les données privées d'une organisation ne sont accessibles qu'aux membres autorisés de cette organisation.",
         support: "Pour une demande nécessitant une action sur un compte, une commande ou une donnée privée, vérifie le contexte et les permissions avant toute intervention.",
         sector_guidance: sectorGuidance[String(tenant.sector ?? "").toLowerCase()] ?? "Réponds en tenant compte du secteur réel de cette entreprise et des modules réellement activés.",
-        tenant_workspace: { name: tenant.name, sector: tenant.sector, locale: tenant.locale, currency: tenant.currency, timezone: tenant.timezone, enabled_modules: tenant.enabled_modules, settings: tenant.settings },
+        tenant_workspace: { name: tenant.name, sector: tenant.sector, locale: tenant.locale, currency: tenant.currency, timezone: tenant.timezone, enabled_modules: tenant.enabled_modules },
         conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })),
       };
       const generated = await generateWithGroq(body.message, "live_chat", { knowledge, tenant: { name: tenant.name, sector: tenant.sector }, conversation_history: (body.history ?? []).map((item) => ({ role: item.role, text: item.content })) }, { tenantId: tenant.id, actorId: session?.userId ?? null });
