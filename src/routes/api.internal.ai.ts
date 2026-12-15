@@ -154,6 +154,33 @@ async function handle(request: Request) {
       if (membershipError || (!membership && !ownerTenant)) return Response.json({ error: "forbidden" }, { status: 403 });
     }
 
+    const quotaPrincipal = session?.userId
+      ? `user:${session.userId}`
+      : await (async () => {
+          const ip = request.headers.get("cf-connecting-ip") ?? "anonymous";
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+          const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+          return `ip:${hash}`;
+        })();
+    const { data: quotaAllowed, error: quotaError } = await db.rpc("consume_ai_daily_quota", {
+      p_principal_key: quotaPrincipal,
+      p_user_limit: session?.userId ? 20 : 10,
+      p_global_limit: 60,
+    });
+    if (quotaError || quotaAllowed !== true) {
+      await recordRuntimeEvent({
+        tenantId: tenant?.id ?? null,
+        actorId: session?.userId ?? null,
+        category: "ai",
+        action: "ai.daily_quota.denied",
+        outcome: "denied",
+        details: { reason: quotaError ? "quota_store_unavailable" : "daily_limit_reached" },
+      }).catch(() => undefined);
+      return Response.json({ error: "daily_quota_reached", message: "La limite gratuite quotidienne de l'assistant est atteinte. Réessayez demain." }, {
+        status: 429, headers: { ...noStore, "Retry-After": "3600" },
+      });
+    }
+
     const engine = getRuntimeService("INTELLIGENCE_ENGINE");
     let intent: Record<string, any> = body.context === "marketplace"
       ? { intent: "marketplace_search", query: body.message, filters: { max_price: Number(body.message.match(/(?:moins de|sous|maximum|max)\s*([0-9][0-9 .]*)\s*(?:f\s*cfa|fcfa|f cfa|f)?/i)?.[1]?.replace(/[ .]/g, "") ?? 0) } }
