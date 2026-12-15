@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { authorizeAuthenticatedSession, authorizeTenantPermission } from "@/lib/server/authorization";
 import { getRuntimeSecret, getRuntimeService } from "@/lib/server/runtime-bindings";
+import { recordRuntimeEvent } from "@/lib/server/runtime-audit";
 import { listMarketplaceProducts } from "@/modules/marketplace/catalog.service.server";
 
 const requestSchema = z.object({
@@ -34,6 +35,7 @@ async function generateWithGroq(
   question: string,
   context: AssistantContext,
   evidence?: unknown,
+  auditContext: { tenantId?: string | null; actorId?: string | null } = {},
 ): Promise<string | null> {
   const apiKey = getRuntimeSecret("GROQ_API_KEY");
   if (!apiKey) return null;
@@ -55,6 +57,7 @@ async function generateWithGroq(
   if (payload.length > 38_000) return null;
 
   try {
+    const startedAt = Date.now();
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -72,6 +75,18 @@ async function generateWithGroq(
       }),
     });
 
+    await recordRuntimeEvent({
+      tenantId: auditContext.tenantId,
+      actorId: auditContext.actorId,
+      category: "external_service",
+      action: "groq.chat_completion",
+      targetType: "ai_provider",
+      targetId: GROQ_MODEL,
+      outcome: response.ok ? "success" : response.status === 429 ? "denied" : "failure",
+      statusCode: response.status,
+      durationMs: Date.now() - startedAt,
+      details: { provider: "groq", model: GROQ_MODEL, response_status: response.status },
+    }).catch((error) => console.error("[ElooGo AI] provider audit failed", error));
     if (!response.ok) {
       console.warn("[ElooGo AI] Groq request unavailable", response.status);
       return null;
@@ -141,10 +156,23 @@ async function handle(request: Request) {
 
     const engine = getRuntimeService("INTELLIGENCE_ENGINE");
     if (!engine) return Response.json({ error: "intelligence_engine_unavailable" }, { status: 503 });
+    const engineStartedAt = Date.now();
     const engineResponse = await engine.fetch(new Request("https://intelligence.internal/v1/ai/intent", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: body.message, context: body.context }),
     }));
+    await recordRuntimeEvent({
+      tenantId: tenant?.id ?? null,
+      actorId: session?.userId ?? null,
+      category: "internal_service",
+      action: "intelligence_engine.intent",
+      targetType: "worker_service",
+      targetId: "eloogo-fraud",
+      outcome: engineResponse.ok ? "success" : "failure",
+      statusCode: engineResponse.status,
+      durationMs: Date.now() - engineStartedAt,
+      details: { service: "INTELLIGENCE_ENGINE", response_status: engineResponse.status },
+    }).catch((error) => console.error("[ElooGo AI] intent audit failed", error));
     if (!engineResponse.ok) return Response.json({ error: "intent_analysis_failed" }, { status: 503 });
     const intent = await engineResponse.json() as Record<string, any>;
 
@@ -171,7 +199,7 @@ async function handle(request: Request) {
       const fallback = items.length
         ? `J’ai trouvé ${items.length} article(s) correspondant à votre recherche${budget ? ` dans votre budget de ${money(budget)}` : ""}. Les prix et boutiques proviennent du catalogue publié.`
         : `Je n’ai trouvé aucun article publié et vérifié correspondant exactement à cette recherche${budget ? ` sous ${money(budget)}` : ""}. Essayez un autre terme ou un budget différent.`;
-      const generated = await generateWithGroq(body.message, "marketplace", { budget_fcfa: budget || null, products: items });
+      const generated = await generateWithGroq(body.message, "marketplace", { budget_fcfa: budget || null, products: items }, { actorId: session?.userId ?? null });
       return Response.json({
         assistant: "ElooGo Intelligence", status: "answered", intent,
         answer: generated ?? fallback, generation_provider: generated ? "groq" : "fallback",
@@ -185,8 +213,8 @@ async function handle(request: Request) {
       }
       const days = Math.min(365, Math.max(1, Number(intent.filters?.period_days ?? 30)));
       const since = new Date(Date.now() - days * 86400000).toISOString();
-      const { data: events, error, count: eventCount } = await db.from("audit_logs")
-        .select("id,actor_id,action,entity,details,created_at", { count: "exact" })
+      const { data: events, error, count: eventCount } = await db.from("ai_unified_audit_events")
+        .select("event_id,actor_id,category,action,target_type,target_id,details,outcome,route,status_code,duration_ms,created_at", { count: "exact" })
         .eq("tenant_id", tenant.id).gte("created_at", since)
         .order("created_at", { ascending: false }).limit(500);
       if (error) {
@@ -199,9 +227,10 @@ async function handle(request: Request) {
         : { data: [] };
       const names = new Map((profiles ?? []).map((profile: any) => [profile.id, profile.full_name]));
       const timeline = (events ?? []).map((event: any) => ({
-        id: event.id, actor_id: event.actor_id, actor_name: names.get(event.actor_id) ?? "Utilisateur non identifié",
-        action: event.action, entity: event.entity, details: event.details,
-        timestamp: event.created_at,
+        id: event.event_id, actor_id: event.actor_id, actor_name: names.get(event.actor_id) ?? "Utilisateur non identifié",
+        category: event.category, action: event.action, entity: event.target_type, target_id: event.target_id,
+        outcome: event.outcome, route: event.route, status_code: event.status_code, duration_ms: event.duration_ms,
+        details: event.details, timestamp: event.created_at,
       }));
       const analysis = summarizeAudit(timeline);
       const auditEvidence = {
@@ -210,7 +239,7 @@ async function handle(request: Request) {
         aggregate_analysis: analysis,
         sample_notice: timeline.length > 80 ? "Seuls les 80 événements les plus récents sont transmis au modèle ; le total et les agrégats couvrent les événements chargés." : "Tous les événements chargés sont inclus.",
       };
-      const generated = await generateWithGroq(body.message, "dashboard", auditEvidence);
+      const generated = await generateWithGroq(body.message, "dashboard", auditEvidence, { tenantId: tenant.id, actorId: session.userId });
       return Response.json({
         assistant: "ElooGo Intelligence", status: "answered", intent,
         answer: generated ?? `Analyse de ${timeline.length} événement(s) d’audit sur les ${days} derniers jours pour ${tenant.name}. Les horodatages ci-dessous sont ceux enregistrés par la base de données.`,
@@ -226,7 +255,7 @@ async function handle(request: Request) {
         privacy: "Les données privées d'une organisation ne sont accessibles qu'aux membres autorisés de cette organisation.",
         support: "Pour une demande nécessitant une action sur un compte, une commande ou une donnée privée, l'assistant doit vérifier le contexte et les permissions avant toute intervention.",
       };
-      const generated = await generateWithGroq(body.message, "live_chat", { knowledge, tenant: { name: tenant.name, sector: tenant.sector } });
+      const generated = await generateWithGroq(body.message, "live_chat", { knowledge, tenant: { name: tenant.name, sector: tenant.sector } }, { tenantId: tenant.id, actorId: session?.userId ?? null });
       return Response.json({
         assistant: "ElooGo Intelligence", status: "grounded_assistance", intent,
         answer: generated ?? `Je suis l’assistant ElooGo de ${tenant.name}. Je peux vous orienter sur les fonctionnalités de la plateforme et traiter les demandes métier lorsque les outils autorisés sont disponibles. Pour éviter toute erreur, je ne prétends pas avoir effectué une action sans confirmation du système.`,
@@ -235,7 +264,7 @@ async function handle(request: Request) {
       }, { headers: noStore });
     }
 
-    const generated = await generateWithGroq(body.message, "general");
+    const generated = await generateWithGroq(body.message, "general", undefined, { actorId: session?.userId ?? null });
     return Response.json({
       assistant: "ElooGo Intelligence",
       status: generated ? "answered" : "knowledge_boundary",
