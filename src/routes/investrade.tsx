@@ -245,7 +245,11 @@ function InvesTradePage() {
   const loadWorkspace = useCallback(async (currentUser: AnyRow, quiet = false) => {
     if (!quiet) setLoading(true);
     try {
-      await db.rpc("investrade_claim_initial_admin");
+      // Complete the trusted platform-admin bootstrap before reading membership.
+      // Running both concurrently caused a race: roleResult could be empty even
+      // though the authenticated ElooGo superadmin had just been provisioned.
+      const { error: adminClaimError } = await db.rpc("investrade_claim_initial_admin");
+      if (adminClaimError) throw adminClaimError;
       const [profileResult, roleResult, ledgerResult, depositResult, withdrawalResult, orderResult, kycResult, positionResult, executionResult, reservationResult] = await Promise.all([
         db.from("investrade_profiles").select("*").eq("user_id", currentUser.id).maybeSingle(),
         db.from("investrade_admins").select("user_id").eq("user_id", currentUser.id),
@@ -279,9 +283,12 @@ function InvesTradePage() {
       setRisk(savedProfile.risk_profile || "balanced");
       const hasInvesTradeAdminAccess = (roleResult.data || []).length > 0;
       setIsAdmin(hasInvesTradeAdminAccess);
-      if (hasInvesTradeAdminAccess && window.location.pathname.replace(/\/+$/, "") === "/investrade") {
-        window.location.replace("/investrade/admin");
-        return;
+      if (hasInvesTradeAdminAccess) {
+        const currentPath = window.location.pathname.replace(/\/+$/, "");
+        if (currentPath === "/investrade") {
+          window.location.replace("/investrade/admin");
+          return;
+        }
       }
       setLedger(ledgerResult.data || []);
       setDeposits(depositResult.data || []);
