@@ -18,7 +18,7 @@ const GROQ_MODEL = "openai/gpt-oss-120b";
 type AssistantContext = "general" | "dashboard" | "marketplace" | "live_chat";
 
 function redactForModel(value: unknown, key = ""): unknown {
-  if (/password|secret|token|otp|authorization|email|phone|address|ip|api.?key|credential/i.test(key)) {
+  if (/password|secret|token|otp|authorization|email|phone|address|ip|api.?key|credential|full.?name|first.?name|last.?name|customer.?name|student.?name|guardian.?name/i.test(key)) {
     return "[donnée masquée]";
   }
   if (Array.isArray(value)) return value.slice(0, 100).map((item) => redactForModel(item));
@@ -26,7 +26,7 @@ function redactForModel(value: unknown, key = ""): unknown {
     return Object.fromEntries(Object.entries(value as Record<string, unknown>).slice(0, 60)
       .map(([childKey, childValue]) => [childKey, redactForModel(childValue, childKey)]));
   }
-  if (typeof value === "string") return value.slice(0, 700);
+  if (typeof value === "string") return value.slice(0, 700).replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, "Bearer [donnée masquée]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email masqué]");
   return value;
 }
 
@@ -233,7 +233,10 @@ async function handle(request: Request) {
       const analysis = summarizeAudit(timeline);
       const auditEvidence = {
         tenant: tenant.name, period_days: days, total_events_available: eventCount ?? timeline.length,
-        events_in_sample: timeline.slice(0,80).map((event: any) => redactForModel(event)),
+        events_in_sample: timeline.slice(0,80).map((event: any) => {
+          const { actor_name: _actorName, ...safeEvent } = event;
+          return redactForModel(safeEvent);
+        }),
         aggregate_analysis: analysis,
         sample_notice: timeline.length > 80 ? "Seuls les 80 événements les plus récents sont transmis au modèle ; le total et les agrégats couvrent les événements chargés." : "Tous les événements chargés sont inclus.",
       };
