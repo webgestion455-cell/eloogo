@@ -1,7 +1,7 @@
 import { openCookieSettings } from "@/components/CookieConsent";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Menu, X, ArrowRight, ShieldCheck, LockKeyhole, KeyRound, Database } from "lucide-react";
+import { Menu, X, ArrowRight, ShieldCheck, LockKeyhole, KeyRound, Database, Home, PanelsTopLeft, Layers3, CreditCard, CircleUserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/lib/theme";
@@ -104,11 +104,20 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           <p className="flex flex-wrap gap-x-4 gap-y-1"><Link to="/privacy" className="hover:text-foreground">Politique de confidentialité</Link><Link to="/terms" className="hover:text-foreground">Conditions d'utilisation</Link><Link to="/data-deletion" className="hover:text-foreground">Suppression des données</Link><button type="button" onClick={openCookieSettings} className="hover:text-foreground">Cookies</button></p>
         </div>
       </footer>
-      <div className="h-16 md:hidden" />
-      <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        {[{ to: "/", label: "Accueil" }, { to: "/fonctionnalites", label: "Produit" }, { to: "/secteurs", label: "Secteurs" }, { to: "/tarifs", label: "Tarifs" }, { to: "/auth", label: "Compte" }].map((l) => (
-          <Link key={l.to} to={l.to} activeOptions={{ exact: l.to === "/" }} className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
-            <span className="h-1.5 w-1.5 rounded-full bg-primary opacity-0 transition [[aria-current=page]_&]:opacity-100" />{l.label}
+      <div className="h-[calc(4.75rem+env(safe-area-inset-bottom))] md:hidden" />
+      <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 border-t border-border/70 bg-background/90 px-2 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(15,23,42,0.08)] backdrop-blur-2xl md:hidden">
+        {[
+          { to: "/", label: "Accueil", icon: Home },
+          { to: "/fonctionnalites", label: "Produit", icon: PanelsTopLeft },
+          { to: "/secteurs", label: "Secteurs", icon: Layers3 },
+          { to: "/tarifs", label: "Tarifs", icon: CreditCard },
+          { to: "/auth", label: "Compte", icon: CircleUserRound },
+        ].map((l) => (
+          <Link key={l.to} to={l.to} activeOptions={{ exact: l.to === "/" }} className="group flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-all duration-200 hover:text-foreground sm:text-[11px]" activeProps={{ className: "bg-primary/8 text-primary font-semibold" }}>
+            <span className="grid h-8 w-10 place-items-center rounded-xl transition-all duration-200 group-aria-[current=page]:bg-primary/10 group-aria-[current=page]:text-primary">
+              <l.icon className="h-[19px] w-[19px] stroke-[1.8]" aria-hidden="true" />
+            </span>
+            <span className="max-w-full truncate leading-none">{l.label}</span>
           </Link>
         ))}
       </nav>
