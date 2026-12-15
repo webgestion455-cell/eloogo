@@ -6,6 +6,7 @@ type RuntimeBindings = {
   DISTRIBUTED_ENGINE?: ServiceBinding;
   ELIXIR_ENGINE?: ServiceBinding;
   FRAUD_ENGINE?: ServiceBinding;
+  INTELLIGENCE_ENGINE?: ServiceBinding;
 };
 
 let runtimeBindings: RuntimeBindings | undefined;
