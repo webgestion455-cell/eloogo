@@ -40,8 +40,9 @@ function InvesTradeAdminPage() {
             access_token: platformSession.session.access_token,
             refresh_token: platformSession.session.refresh_token,
           });
-          if (bridged.error) throw bridged.error;
-          data = { session: bridged.data.session, user: bridged.data.user } as typeof data;
+          if (!bridged.error) {
+            data = { session: bridged.data.session, user: bridged.data.user } as typeof data;
+          }
         }
       }
       if (alive) { setUser(data.session?.user ?? null); setReady(true); }
