@@ -19,6 +19,7 @@ export const Route = createFileRoute("/api/marketplace/cart/items")({
             code === "MARKETPLACE_GUEST_TOKEN_REQUIRED" ? 400 :
             code === "MARKETPLACE_INSUFFICIENT_STOCK" ? 409 :
             code === "MARKETPLACE_PRODUCT_UNAVAILABLE" ? 404 :
+            code === "MARKETPLACE_DIGITAL_FILE_MISSING" ? 409 :
             code === "MARKETPLACE_CART_CURRENCY_MISMATCH" ? 409 :
             code === "MARKETPLACE_CART_RETRY" ? 409 :
             error instanceof Error && error.name === "ZodError" ? 400 : 500;
