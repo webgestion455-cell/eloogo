@@ -4,7 +4,6 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
-  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -123,9 +122,6 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isPublicMarketingPage = ["/", "/secteurs", "/fonctionnalites", "/tarifs", "/contact", "/assistance", "/securite", "/privacy", "/terms", "/partenaires", "/carrieres", "/telecharger-mobile", "/trust", "/status", "/a-propos"].includes(pathname) || pathname.startsWith("/developers");
-
   useEffect(() => {
     let reports = 0;
     const safePath = (value: string) => {
