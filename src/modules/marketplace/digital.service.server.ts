@@ -8,7 +8,7 @@ const MIME_BY_EXTENSION:Record<string,string>={
 };
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function buyerIdentity(request:Request,db:SupabaseClient<any>){
- const bearer=/^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
+ const bearer=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
  if(bearer){const {data,error}=await db.auth.getUser(bearer);if(error||!data.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");return {userId:data.user.id,guestHash:null as string|null};}
  const guest=request.headers.get("x-marketplace-guest-token")??"";
  if(!/^[A-Za-z0-9_-]{32,160}$/.test(guest))throw new Error("MARKETPLACE_ORDER_ACCESS_REQUIRED");
@@ -18,11 +18,11 @@ async function buyerIdentity(request:Request,db:SupabaseClient<any>){
 export async function uploadMarketplaceDigitalAsset(request:Request,productId:string,file:File){
  if(!/^[0-9a-f-]{36}$/i.test(productId))throw new Error("MARKETPLACE_PRODUCT_INVALID");
  if(!(file instanceof File)||file.size<1||file.size>MAX_BYTES)throw new Error("MARKETPLACE_DIGITAL_FILE_SIZE_INVALID");
- const filename=file.name.normalize("NFKC").replace(/[^\\p{L}\\p{N}._ -]/gu,"_").slice(0,180);
+ const filename=file.name.normalize("NFKC").replace(/[^\p{L}\p{N}._ -]/gu,"_").slice(0,180);
  const extension=filename.split(".").pop()?.toLowerCase()??"";
  const expected=MIME_BY_EXTENSION[extension];
  if(!expected||file.type!==expected)throw new Error("MARKETPLACE_DIGITAL_FILE_TYPE_INVALID");
- const db=await admin(),bearer=/^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
+ const db=await admin(),bearer=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
  if(!bearer)throw new Error("MARKETPLACE_AUTH_REQUIRED");
  const {data:user,error:userError}=await db.auth.getUser(bearer);
  if(userError||!user.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");
