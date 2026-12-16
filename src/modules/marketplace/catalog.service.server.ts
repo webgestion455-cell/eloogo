@@ -27,7 +27,7 @@ export async function listMarketplaceProducts(input: MarketplaceProductFilters =
   const filters = productFiltersSchema.parse(input);
   const db = await database();
   let query = db.from("mp_products")
-    .select("id,slug,title,short_description,description,brand,currency,price_minor,compare_at_price_minor,condition,category_id,media:mp_product_media(id,object_key,media_type,alt_text,sort_order),variants:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory(quantity_available,quantity_reserved)),store:mp_stores!inner(id,slug,name,country_code,country:mp_countries!inner(enabled),seller:mp_seller_accounts!inner(status,verification_status))", { count: "exact" })
+    .select("id,slug,title,short_description,description,brand,product_type,currency,price_minor,compare_at_price_minor,condition,category_id,media:mp_product_media(id,object_key,media_type,alt_text,sort_order),variants:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory(quantity_available,quantity_reserved)),store:mp_stores!inner(id,slug,name,country_code,country:mp_countries!inner(enabled),seller:mp_seller_accounts!inner(status,verification_status))", { count: "exact" })
     .eq("product_status", "published").eq("store.status", "published").eq("store.country.enabled", true)
     .eq("store.seller.status", "active").eq("store.seller.verification_status", "verified")
     .eq("variants.active", true)
@@ -80,7 +80,7 @@ export async function getMarketplaceProductBySlug(slug: string) {
   const parsed = z.string().uuid().parse(slug);
   const db = await database();
   const { data, error } = await db.from("mp_products")
-    .select("id,slug,title,short_description,description,brand,currency,price_minor,compare_at_price_minor,condition,category_id,media:mp_product_media(id,object_key,media_type,alt_text,sort_order),variants:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory(quantity_available,quantity_reserved)),store:mp_stores!inner(id,slug,name,description,country_code,country:mp_countries!inner(enabled),seller:mp_seller_accounts!inner(status,verification_status))")
+    .select("id,slug,title,short_description,description,brand,product_type,currency,price_minor,compare_at_price_minor,condition,category_id,media:mp_product_media(id,object_key,media_type,alt_text,sort_order),variants:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory(quantity_available,quantity_reserved)),store:mp_stores!inner(id,slug,name,description,country_code,country:mp_countries!inner(enabled),seller:mp_seller_accounts!inner(status,verification_status))")
     .eq("id", parsed).eq("product_status", "published")
     .eq("store.status", "published").eq("store.country.enabled", true).eq("store.seller.status", "active")
     .eq("store.seller.verification_status", "verified").eq("variants.active", true)
