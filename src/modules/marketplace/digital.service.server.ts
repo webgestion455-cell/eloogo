@@ -54,7 +54,7 @@ export async function uploadMarketplaceDigitalAsset(request:Request,productId:st
 export async function createMarketplaceDigitalDownload(request:Request,entitlementId:string){
  if(!/^[0-9a-f-]{36}$/i.test(entitlementId))throw new Error("MARKETPLACE_ENTITLEMENT_INVALID");
  const db=await admin(),identity=await buyerIdentity(request,db);
- let query=db.from("mp_digital_entitlements").select("id,order_id,order_item_id,buyer_user_id,guest_access_token_hash,revoked_at,asset:mp_digital_assets!inner(storage_bucket,storage_path,original_filename,mime_type,active),order:mp_orders!inner(status,buyer_email)").eq("id",entitlementId).is("revoked_at",null);
+ let query=db.from("mp_digital_entitlements").select("id,order_id,order_item_id,buyer_user_id,guest_access_token_hash,revoked_at,download_count,asset:mp_digital_assets!inner(storage_bucket,storage_path,original_filename,mime_type,active),order:mp_orders!inner(status,buyer_email)").eq("id",entitlementId).is("revoked_at",null);
  query=identity.userId?query.eq("buyer_user_id",identity.userId):query.eq("guest_access_token_hash",identity.guestHash);
  const {data:entitlement,error}=await query.maybeSingle();
  const asset=Array.isArray(entitlement?.asset)?entitlement.asset[0]:entitlement?.asset;
@@ -62,7 +62,7 @@ export async function createMarketplaceDigitalDownload(request:Request,entitleme
  if(error||!entitlement||order?.status!=="paid"||!asset?.active)throw new Error("MARKETPLACE_DIGITAL_DOWNLOAD_FORBIDDEN");
  const {data:signed,error:signedError}=await db.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path,60,{download:asset.original_filename});
  if(signedError||!signed?.signedUrl)throw new Error("MARKETPLACE_DIGITAL_DOWNLOAD_UNAVAILABLE");
- const {error:countError}=await db.from("mp_digital_entitlements").update({download_count:undefined,last_downloaded_at:new Date().toISOString()}).eq("id",entitlement.id);
+ const {error:countError}=await db.from("mp_digital_entitlements").update({download_count:Number(entitlement.download_count??0)+1,last_downloaded_at:new Date().toISOString()}).eq("id",entitlement.id).eq("download_count",Number(entitlement.download_count??0));
  if(countError)console.error("[marketplace/digital] download audit update failed",countError.message);
  return {url:signed.signedUrl,expires_in:60,filename:asset.original_filename,mime_type:asset.mime_type};
 }
