@@ -37,7 +37,7 @@ async function identity(request:Request,db:SupabaseClient<any>){
 }
 const checkoutSchema=z.object({
  currency:z.literal("XOF"),buyerEmail:z.string().email().max(254),idempotencyKey:z.string().min(16).max(128).regex(/^[A-Za-z0-9_.-]+$/),
- shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","BF","CI","ML","NE","SN","TG"]),latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}),
+ shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180).optional(),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100).optional(),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","BF","CI","ML","NE","SN","TG"]),latitude:z.number().min(-90).max(90).optional(),longitude:z.number().min(-180).max(180).optional()}),
  paymentMethod:z.literal("fedapay")
 });
 function transactionObject(payload:any){return payload?.["v1/transaction"]??payload?.transaction??payload;}
@@ -49,9 +49,11 @@ async function resolveMarketplaceShippingDistances(db:SupabaseClient<any>,cartId
  const {data:variants,error:variantsError}=await db.from("mp_product_variants").select("id,product_id").in("id",variantIds);
  if(variantsError||!variants?.length)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
  const productIds=[...new Set(variants.map((v:any)=>v.product_id))];
- const {data:products,error:productsError}=await db.from("mp_products").select("id,store_id").in("id",productIds);
+ const {data:products,error:productsError}=await db.from("mp_products").select("id,store_id,product_type").in("id",productIds);
  if(productsError||!products?.length)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
- const storeIds=[...new Set(products.map((p:any)=>p.store_id))];
+ const physicalProducts=products.filter((p:any)=>p.product_type!=="digital");
+ if(!physicalProducts.length)return {};
+ const storeIds=[...new Set(physicalProducts.map((p:any)=>p.store_id))];
  const {data:stores,error:storesError}=await db.from("mp_stores").select("id,seller_account_id").in("id",storeIds);
  if(storesError||!stores?.length)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
  const sellerIds=[...new Set(stores.map((s:any)=>s.seller_account_id))];
@@ -88,16 +90,24 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
  const phone=resolveFedaPayPhone(v.shippingAddress.phone,v.shippingAddress.countryCode);
  if(!phone||phone.country!==v.shippingAddress.countryCode.toLowerCase())throw new Error("MARKETPLACE_PHONE_INVALID");
- const {data:country,error:ce}=await db.from("mp_countries").select("enabled,payments_ready,seller_payouts_ready,shipping_ready,compliance_reviewed,default_currency").eq("country_code",v.shippingAddress.countryCode).maybeSingle();
- if(ce)throw new Error("MARKETPLACE_COUNTRY_LOOKUP_FAILED");
- if(!country?.enabled||!country.payments_ready||!country.seller_payouts_ready||!country.shipping_ready||!country.compliance_reviewed||country.default_currency!=="XOF")throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
+
  let cartQuery=db.from("mp_carts").select("id,currency").eq("status","active");
  cartQuery=buyer.buyerId?cartQuery.eq("buyer_user_id",buyer.buyerId):cartQuery.eq("guest_session_hash",buyer.guestHash);
  const {data:cart,error:cartError}=await cartQuery.maybeSingle();
  if(cartError)throw new Error("MARKETPLACE_CART_LOOKUP_FAILED");if(!cart)throw new Error("MARKETPLACE_CART_EMPTY");if(cart.currency!==v.currency)throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");
  const {data:items,error:itemError}=await db.from("mp_cart_items").select("id,quantity,variant_id").eq("cart_id",cart.id);
  if(itemError)throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");if(!items?.length)throw new Error("MARKETPLACE_CART_EMPTY");
- const shippingDistancesKm=await resolveMarketplaceShippingDistances(db,cart.id,{latitude:v.shippingAddress.latitude,longitude:v.shippingAddress.longitude});
+ const {data:cartVariants,error:cartVariantsError}=await db.from("mp_product_variants").select("id,product:mp_products!inner(product_type)").in("id",items.map((line:any)=>line.variant_id));
+ if(cartVariantsError||!cartVariants?.length)throw new Error("MARKETPLACE_CART_PRICING_LOOKUP_FAILED");
+ const productTypeByVariant=new Map(cartVariants.map((v:any)=>{const p=Array.isArray(v.product)?v.product[0]:v.product;return [v.id,p?.product_type??"physical"];}));
+ const hasPhysical=items.some((line:any)=>productTypeByVariant.get(line.variant_id)!=="digital");
+ const hasDigital=items.some((line:any)=>productTypeByVariant.get(line.variant_id)==="digital");
+ const {data:country,error:ce}=await db.from("mp_countries").select("enabled,payments_ready,seller_payouts_ready,shipping_ready,compliance_reviewed,default_currency").eq("country_code",v.shippingAddress.countryCode).maybeSingle();
+ if(ce)throw new Error("MARKETPLACE_COUNTRY_LOOKUP_FAILED");
+ if(!country?.enabled||!country.payments_ready||!country.seller_payouts_ready||(hasPhysical&&!country.shipping_ready)||!country.compliance_reviewed||country.default_currency!=="XOF")throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
+ if(hasPhysical&&(!v.shippingAddress.line1||!v.shippingAddress.city||v.shippingAddress.latitude===undefined||v.shippingAddress.longitude===undefined))throw new Error("MARKETPLACE_SHIPPING_ADDRESS_INVALID");
+ if(hasDigital&&!hasPhysical&&v.paymentMethod!=="fedapay")throw new Error("MARKETPLACE_DIGITAL_PAYMENT_REQUIRED");
+ const shippingDistancesKm=hasPhysical?await resolveMarketplaceShippingDistances(db,cart.id,{latitude:v.shippingAddress.latitude!,longitude:v.shippingAddress.longitude!}):{};
  const variantIds=[...new Set(items.map((line:any)=>line.variant_id).filter(Boolean))];
  const {data:variants,error:variantError}=await db.from("mp_product_variants").select("id,product_id,price_minor").in("id",variantIds);
  if(variantError||!variants?.length)throw new Error("MARKETPLACE_CART_PRICING_LOOKUP_FAILED");
