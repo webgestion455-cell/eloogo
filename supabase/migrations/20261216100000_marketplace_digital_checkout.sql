@@ -1,6 +1,8 @@
 -- Digital and physical Marketplace checkout rules.
 -- Existing products remain physical; digital orders never persist delivery addresses.
 alter table public.mp_orders alter column shipping_address drop not null;
+alter table public.mp_orders drop constraint if exists mp_orders_shipping_address_object;
+alter table public.mp_orders add constraint mp_orders_shipping_address_object check (shipping_address is null or jsonb_typeof(shipping_address)='object');
 alter table public.mp_orders add column if not exists billing_details jsonb not null default '{}'::jsonb;
 update public.mp_commission_rules set rate_bps=599
 where enabled=true and effective_from<=now() and (effective_until is null or effective_until>now());
