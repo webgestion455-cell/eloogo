@@ -22,6 +22,14 @@ export async function uploadMarketplaceDigitalAsset(request:Request,productId:st
  const extension=filename.split(".").pop()?.toLowerCase()??"";
  const expected=MIME_BY_EXTENSION[extension];
  if(!expected||file.type!==expected)throw new Error("MARKETPLACE_DIGITAL_FILE_TYPE_INVALID");
+ const header=new Uint8Array(await file.slice(0,16).arrayBuffer());
+ const starts=(bytes:number[])=>bytes.every((value,index)=>header[index]===value);
+ const validSignature=extension==="pdf"?new TextDecoder().decode(header.slice(0,5))==="%PDF-"
+  :extension==="doc"?starts([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1])
+  :["epub","docx","odt","zip"].includes(extension)?starts([0x50,0x4b,0x03,0x04])
+  :extension==="rtf"?new TextDecoder().decode(header.slice(0,5)).toLowerCase()==="{\\rtf"
+  :extension==="txt"?!header.includes(0):false;
+ if(!validSignature)throw new Error("MARKETPLACE_DIGITAL_FILE_INVALID");
  const db=await admin(),bearer=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
  if(!bearer)throw new Error("MARKETPLACE_AUTH_REQUIRED");
  const {data:user,error:userError}=await db.auth.getUser(bearer);
