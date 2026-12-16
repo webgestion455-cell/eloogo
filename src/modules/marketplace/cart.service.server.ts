@@ -83,6 +83,7 @@ export async function setMarketplaceCartItem(request: Request, input: CartInput)
     const message = error?.message ?? "";
     if (message.includes("marketplace_insufficient_stock")) throw new Error("MARKETPLACE_INSUFFICIENT_STOCK");
     if (message.includes("marketplace_product_unavailable")) throw new Error("MARKETPLACE_PRODUCT_UNAVAILABLE");
+    if (message.includes("marketplace_digital_file_missing")) throw new Error("MARKETPLACE_DIGITAL_FILE_MISSING");
     if (message.includes("marketplace_cart_currency_mismatch")) throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");
     throw new Error("MARKETPLACE_CART_ITEM_UPDATE_FAILED");
   }
