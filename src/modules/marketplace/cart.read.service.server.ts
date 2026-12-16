@@ -53,7 +53,7 @@ export async function getMarketplaceCart(request: Request) {
     const seller = Array.isArray(store?.seller) ? store.seller[0] : store?.seller;
     const media = (product?.media ?? []).filter((asset: any) => asset.media_type === "image").sort((a: any,b: any) => Number(a.sort_order??0)-Number(b.sort_order??0));
     const imageUrl = media[0]?.object_key ? await mediaService.getMarketplaceMediaReadUrl(media[0].object_key) : null;
-    const eligible = Boolean(variant?.active && stockAvailable >= item.quantity && product?.product_status === "published"
+    const eligible = Boolean(variant?.active && (product?.product_type === "digital" || stockAvailable >= item.quantity) && product?.product_status === "published"
       && store?.status === "published" && seller?.status === "active"
       && seller?.verification_status === "verified" && product?.currency === cart.currency);
     const unitPriceMinor = BigInt(String(variant?.price_minor ?? product?.price_minor ?? 0));
