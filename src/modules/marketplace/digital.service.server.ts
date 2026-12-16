@@ -21,7 +21,7 @@ export async function uploadMarketplaceDigitalAsset(request:Request,productId:st
  const filename=file.name.normalize("NFKC").replace(/[^\p{L}\p{N}._ -]/gu,"_").slice(0,180);
  const extension=filename.split(".").pop()?.toLowerCase()??"";
  const expected=MIME_BY_EXTENSION[extension];
- if(!expected||file.type!==expected)throw new Error("MARKETPLACE_DIGITAL_FILE_TYPE_INVALID");
+ if(!expected||(file.type&&file.type!==expected&&file.type!=="application/octet-stream"))throw new Error("MARKETPLACE_DIGITAL_FILE_TYPE_INVALID");
  const header=new Uint8Array(await file.slice(0,16).arrayBuffer());
  const starts=(bytes:number[])=>bytes.every((value,index)=>header[index]===value);
  const validSignature=extension==="pdf"?new TextDecoder().decode(header.slice(0,5))==="%PDF-"
