@@ -13,6 +13,11 @@ const KNOWLEDGE: {
   links?: { label: string; href: string }[];
 }[] = [
   {
+    test: /^(?:c['’]est quoi|qu['’]est[- ]ce que c['’]est|présente[- ]moi|explique[- ]moi)\\s+(?:la plateforme\\s+)?eloogo[?!.\\s]*$/i,
+    answer: "ElooGo est une plateforme SaaS destinée aux entreprises et aux entrepreneurs qui souhaitent présenter leur activité en ligne et piloter leurs opérations depuis un environnement numérique adapté à leur métier. Elle réunit une présence web publique, un espace de gestion professionnel, des fonctionnalités sectorielles et des outils de collaboration. L’objectif est de permettre à chaque organisation de centraliser sa présence digitale et une partie essentielle de sa gestion quotidienne, avec des fonctionnalités qui varient selon le secteur et les modules activés.",
+    links: [link("Découvrir les secteurs", "/secteurs"), link("Voir les fonctionnalités", "/fonctionnalites"), link("Créer un compte", "/auth?mode=signup")],
+  },
+  {
     test: /\b(cr[eé]er (?:mon|un|votre)? ?compte|ouvrir (?:mon|un|votre)? ?compte|inscri|inscription|inscrire|sign.?up)\b/i,
     answer: "Vous pouvez créer votre compte ElooGo depuis la page d’inscription. Après validation de votre compte, choisissez votre secteur et renseignez les informations de votre entreprise pour préparer votre espace.",
     links: [link("Créer un compte", "/auth?mode=signup")],
