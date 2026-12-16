@@ -368,6 +368,13 @@ async function handle(request: Request) {
     }
 
     const generalKnowledge = answerElooGoQuestion(body.message);
+    if (/^(salut|bonjour|bonsoir|hello|hi|hey|cc|coucou|yo)[!.,\\s🙏👋😊🙂]*$/i.test(body.message.trim()) && generalKnowledge) {
+      return Response.json({
+        assistant: "ElooGo Intelligence", status: "answered",
+        answer: generalKnowledge.answer, links: generalKnowledge.links ?? [],
+        generation_provider: "conversation",
+      }, { headers: noStore });
+    }
     if (generalKnowledge?.blocked) {
       return Response.json({
         assistant: "ElooGo Intelligence", status: "safe_boundary",
