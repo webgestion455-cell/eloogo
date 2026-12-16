@@ -39,7 +39,7 @@ export async function getMarketplaceCart(request: Request) {
   if (!cart) return { cart: null, items: [], subtotalMinor: 0, currency: null };
 
   const { data, error } = await db.from("mp_cart_items")
-    .select("id,variant_id,quantity,variant:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory!inner(quantity_available,quantity_reserved),product:mp_products!inner(id,slug,title,currency,price_minor,product_status,media:mp_product_media(object_key,media_type,alt_text,sort_order),store:mp_stores!inner(id,slug,name,status,seller:mp_seller_accounts!inner(status,verification_status))))")
+    .select("id,variant_id,quantity,variant:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory!inner(quantity_available,quantity_reserved),product:mp_products!inner(id,slug,title,currency,price_minor,product_status,product_type,media:mp_product_media(object_key,media_type,alt_text,sort_order),store:mp_stores!inner(id,slug,name,status,seller:mp_seller_accounts!inner(status,verification_status))))")
     .eq("cart_id", cart.id).order("created_at", { ascending: true });
   if (error) throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");
 
@@ -65,6 +65,7 @@ export async function getMarketplaceCart(request: Request) {
       productId: product?.id ?? null,
       productSlug: product?.slug ?? null,
       productTitle: product?.title ?? "Unavailable product",
+      productType: product?.product_type === "digital" ? "digital" : "physical",
       imageUrl,
       variantTitle: variant?.title ?? null,
       sku: variant?.sku ?? null,
