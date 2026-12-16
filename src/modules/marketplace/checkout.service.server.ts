@@ -202,7 +202,7 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
 
 export async function retryMarketplacePayment(request:Request,orderNumber:string){
  const db=await admin(),buyer=await identity(request,db);
- const {data:order,error:orderError}=await db.from("mp_orders").select("id,order_number,buyer_user_id,guest_access_token_hash,buyer_email,currency,grand_total_minor,status,shipping_address").eq("order_number",orderNumber).maybeSingle();
+ const {data:order,error:orderError}=await db.from("mp_orders").select("id,order_number,buyer_user_id,guest_access_token_hash,buyer_email,currency,grand_total_minor,status,shipping_address,billing_details").eq("order_number",orderNumber).maybeSingle();
  if(orderError)throw new Error("MARKETPLACE_ORDER_LOOKUP_FAILED");
  if(!order)throw new Error("MARKETPLACE_ORDER_NOT_FOUND");
  const matches=buyer.buyerId?order.buyer_user_id===buyer.buyerId:order.buyer_user_id===null&&order.guest_access_token_hash===buyer.guestHash;
@@ -213,18 +213,20 @@ export async function retryMarketplacePayment(request:Request,orderNumber:string
  const methods=await visibleMethods();
  if(!methods.fedapay||!key||!webhookSecret)throw new Error("MARKETPLACE_PAYMENT_PROVIDER_NOT_CONFIGURED");
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
- const address=order.shipping_address as any;
- const phone=resolveFedaPayPhone(String(address?.phone??""),String(address?.countryCode??""));
+ const address=(order.shipping_address??{}) as any;
+ const billing=(order.billing_details??{}) as any;
+ const contact={...billing,...address};
+ const phone=resolveFedaPayPhone(String(contact.phone??""),String(contact.countryCode??""));
  if(!phone)throw new Error("MARKETPLACE_PHONE_INVALID");
- const {data:country,error:countryError}=await db.from("mp_countries").select("enabled,payments_ready,seller_payouts_ready,shipping_ready,compliance_reviewed").eq("country_code",address.countryCode).maybeSingle();
- if(countryError||!country?.enabled||!country.payments_ready||!country.seller_payouts_ready||!country.shipping_ready||!country.compliance_reviewed)throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
+ const {data:country,error:countryError}=await db.from("mp_countries").select("enabled,payments_ready,seller_payouts_ready,shipping_ready,compliance_reviewed").eq("country_code",contact.countryCode).maybeSingle();
+ if(countryError||!country?.enabled||!country.payments_ready||!country.seller_payouts_ready||(order.shipping_address!==null&&!country.shipping_ready)||!country.compliance_reviewed)throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
  const {data:attempt,error:attemptError}=await db.from("mp_payment_attempts").select("id,provider,provider_reference,status,provider_payload").eq("order_id",order.id).eq("provider","fedapay").order("created_at",{ascending:false}).limit(1).maybeSingle();
  if(attemptError||!attempt)throw new Error("MARKETPLACE_PAYMENT_ATTEMPT_MISSING");
  let paymentUrl=typeof attempt.provider_payload?.payment_url==="string"?attempt.provider_payload.payment_url:"";
  let transactionId=attempt.provider_reference;
  try{
   if(!transactionId){
-   const [firstName,...lastParts]=String(address.fullName??"Client").split(/\s+/);
+   const [firstName,...lastParts]=String(contact.fullName??"Client").split(/\s+/);
    const callbackUrl=new URL("/api/public/fedapay-return",trustedAppOrigin());callbackUrl.searchParams.set("mp_order",order.order_number);
    const response=await fetch(base+"/v1/transactions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({description:"ElooGo Marketplace - "+order.order_number,amount:Number(order.grand_total_minor),currency:{iso:"XOF"},callback_url:callbackUrl.toString(),customer:{firstname:firstName,lastname:lastParts.join(" ")||"Client",email:order.buyer_email,phone_number:{number:phone.number,country:phone.country}},custom_metadata:{type:"mp_marketplace_order",mp_order_id:order.id,mp_payment_attempt_id:attempt.id,buyer_user_id:buyer.buyerId??"",guest_token_hash:buyer.guestHash??"",currency:"XOF"}}),signal:AbortSignal.timeout(15000)});
    const payload=await response.json().catch(()=>({})),tx=transactionObject(payload);
