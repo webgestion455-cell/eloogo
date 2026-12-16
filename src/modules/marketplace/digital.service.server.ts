@@ -67,7 +67,7 @@ export async function createMarketplaceDigitalDownload(request:Request,entitleme
  const {data:entitlement,error}=await query.maybeSingle();
  const asset=Array.isArray(entitlement?.asset)?entitlement.asset[0]:entitlement?.asset;
  const order=Array.isArray(entitlement?.order)?entitlement.order[0]:entitlement?.order;
- if(error||!entitlement||order?.status!=="paid"||!asset?.active)throw new Error("MARKETPLACE_DIGITAL_DOWNLOAD_FORBIDDEN");
+ if(error||!entitlement||!["paid","partially_fulfilled","fulfilled"].includes(order?.status)||!asset?.active)throw new Error("MARKETPLACE_DIGITAL_DOWNLOAD_FORBIDDEN");
  const {data:signed,error:signedError}=await db.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path,60,{download:asset.original_filename});
  if(signedError||!signed?.signedUrl)throw new Error("MARKETPLACE_DIGITAL_DOWNLOAD_UNAVAILABLE");
  const {error:countError}=await db.from("mp_digital_entitlements").update({download_count:Number(entitlement.download_count??0)+1,last_downloaded_at:new Date().toISOString()}).eq("id",entitlement.id).eq("download_count",Number(entitlement.download_count??0));
