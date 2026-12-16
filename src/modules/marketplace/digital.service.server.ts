@@ -55,7 +55,7 @@ export async function uploadMarketplaceDigitalAsset(request:Request,productId:st
   mime_type:expected,size_bytes:file.size,sha256,version,active:true
  }).select("id,original_filename,mime_type,size_bytes,version").single();
  if(assetError||!asset){await db.storage.from(BUCKET).remove([path]);throw new Error("MARKETPLACE_DIGITAL_ASSET_SAVE_FAILED");}
- const {error:productUpdateError}=await db.from("mp_products").update({product_type:"digital",updated_at:new Date().toISOString()}).eq("id",productId);
+ const {error:productUpdateError}=await db.from("mp_products").update({product_type:"digital",product_status:product.product_status==="published"?"pending_review":product.product_status,updated_at:new Date().toISOString()}).eq("id",productId);
  if(productUpdateError)throw new Error("MARKETPLACE_DIGITAL_PRODUCT_UPDATE_FAILED");
  return asset;
 }
