@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 
 export type Region = "africa" | "europe" | "north_america" | "world";
 export const REGIONS: { id: Region; label: string; currency: string }[] = [
-  { id: "africa", label: "Afrique (FCFA)", currency: "XOF" },
+  { id: "africa", label: "FCFA (XOF)", currency: "XOF" },
   { id: "europe", label: "Europe (€)", currency: "EUR" },
   { id: "north_america", label: "Amérique du Nord ($)", currency: "USD" },
   { id: "world", label: "Reste du monde ($)", currency: "USD" },

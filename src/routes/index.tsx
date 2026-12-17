@@ -9,7 +9,7 @@ import { PILLARS, SECTOR_PAGES } from "@/components/marketing/content";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ElooGo — L'infrastructure SaaS pour la présence numérique des entreprises" },
+      { title: "ElooGo — Site, dashboard et outils métier pour votre entreprise" },
       { name: "description", content: "Créez en quelques minutes le site public, le dashboard, les outils métier, l'équipe et l'abonnement de votre entreprise. Multi-secteurs, multi-pays." },
       { property: "og:title", content: "ElooGo — Votre entreprise, entièrement en ligne" },
       { property: "og:description", content: "Site, dashboard, modules métier, équipe et domaine. Prêt en quelques minutes." },
@@ -61,7 +61,7 @@ function Home() {
 
       <section className="overflow-hidden border-y py-6">
         <div className="animate-marquee flex w-max gap-12 whitespace-nowrap text-sm text-muted-foreground">
-          {[...Array(2)].flatMap((_, k) => ["Site public", "Dashboard", "RBAC", "Domaines", "Abonnements", "CMS", "SEO", "Analytics", "Audit", "Notifications", "i18n", "Modules métier"].map((w) => <span key={w + k} className="font-mono uppercase tracking-widest">{w}</span>))}
+          {[...Array(2)].flatMap((_, k) => ["Site web", "Commandes", "Réservations", "Équipe", "Paiements", "Livraison", "Statistiques", "Notifications"].map((w) => <span key={w + k} className="font-mono uppercase tracking-widest">{w}</span>))}
         </div>
       </section>
 

@@ -23,6 +23,8 @@ const LINKS = [
   { to: "/contact", label: "Contact" },
 ] as const;
 
+const NAV = LINKS.filter((l) => ["/fonctionnalites", "/secteurs", "/tarifs", "/securite", "/assistance", "/contact"].includes(l.to));
+
 /** Adds the "in" class when the element scrolls into view (CSS-driven reveal). */
 export function Reveal({ children, className = "", delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,7 +52,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
           <Logo />
           <nav className="hidden items-center gap-1 md:flex">
-            {LINKS.map((l) => (
+            {NAV.map((l) => (
               <Link key={l.to} to={l.to} className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground" activeProps={{ className: "text-foreground bg-muted" }}>{l.label}</Link>
             ))}
           </nav>
@@ -83,7 +85,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 lg:grid-cols-[1.2fr_2fr]">
           <div className="space-y-3">
             <Logo />
-            <p className="max-w-xs text-sm text-muted-foreground">L'infrastructure SaaS qui donne à chaque entreprise son site, son dashboard et ses outils métier.</p>
+            <p className="max-w-xs text-sm text-muted-foreground">Votre site, votre dashboard et vos outils métier, au même endroit.</p>
 <a href="/developers/" className="block text-sm font-medium text-primary hover:underline">Développeurs &amp; API <span aria-hidden="true">↗</span></a>
           </div>
           <div className="grid grid-cols-3 gap-3 sm:gap-6">
@@ -95,8 +97,8 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-5 pb-7">
           <Link to="/trust" className="mr-1 inline-flex items-center gap-1.5 text-xs font-semibold text-foreground hover:text-primary"><ShieldCheck className="h-4 w-4 text-emerald-600" /> Sécurité &amp; confiance</Link>
           <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><LockKeyhole className="h-3.5 w-3.5 text-emerald-600" /> HTTPS</span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><KeyRound className="h-3.5 w-3.5 text-emerald-600" /> OTP / MFA</span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><Database className="h-3.5 w-3.5 text-emerald-600" /> RLS</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><KeyRound className="h-3.5 w-3.5 text-emerald-600" /> Double authentification</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><Database className="h-3.5 w-3.5 text-emerald-600" /> Données isolées</span>
           <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Accès contrôlés</span>
         </div>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">

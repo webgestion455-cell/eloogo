@@ -1,9 +1,12 @@
 import { useEffect, useRef } from "react";
 import { BarChart3, Bike, Globe, ShieldCheck, Users } from "lucide-react";
+import { usePlatformStats } from "@/lib/platform-stats";
 
 /** CSS 3D dashboard mockup that tilts with the pointer. No WebGL needed. */
 export function Hero3D() {
   const ref = useRef<HTMLDivElement>(null);
+  const { data: stats } = usePlatformStats();
+  const fmt = (n?: number) => (n == null ? "—" : new Intl.NumberFormat("fr-FR").format(n));
   useEffect(() => {
     const el = ref.current;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -16,7 +19,12 @@ export function Hero3D() {
     return () => window.removeEventListener("pointermove", on);
   }, []);
 
-  const bars = [40, 62, 48, 75, 58, 88, 70, 95, 80, 100, 86, 92];
+  const kpis: [string, string][] = [
+    ["Entreprises en ligne", fmt(stats?.businesses)],
+    ["Sites publiés", fmt(stats?.published_sites)],
+    ["Secteurs actifs", fmt(stats?.sectors)],
+    ["Commandes traitées", fmt(stats?.orders)],
+  ];
   return (
     <div className="relative mx-auto mt-16 max-w-5xl [perspective:1800px]">
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed animate-orbit" />
@@ -34,21 +42,22 @@ export function Hero3D() {
             </aside>
             <div className="col-span-2 p-5 sm:col-span-1">
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {[["Chiffre d'affaires", "2,4 M"], ["Visiteurs", "18 204"], ["Clients", "1 286"], ["Conversion", "4,8 %"]].map(([k, v]) => (
-                  <div key={k} className="rounded-xl border p-3"><p className="text-[10px] text-muted-foreground">{k}</p><p className="mt-1 text-lg font-semibold">{v}</p></div>
+                {kpis.map(([k, v]) => (
+                  <div key={k} className="rounded-xl border p-3"><p className="text-[10px] text-muted-foreground">{k}</p><p className="mt-1 text-lg font-semibold tabular-nums">{v}</p></div>
                 ))}
               </div>
-              <div className="mt-4 flex h-36 items-end gap-2 rounded-xl border p-4">
-                {bars.map((h, i) => <div key={i} className="flex-1 rounded-t bg-primary/85" style={{ height: `${h}%`, opacity: 0.35 + i / 18 }} />)}
+              <div className="mt-4 flex items-center gap-2 rounded-xl border p-4 text-xs text-muted-foreground">
+                <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" /></span>
+                En direct · chiffres réels de la plateforme, mis à jour automatiquement
               </div>
             </div>
           </div>
         </div>
-        <Floating className="-left-6 top-10 md:-left-14" z={90} icon={Bike} title="Livreur à 4 min" sub="Suivi en temps réel" />
-        <Floating className="-right-4 top-24 md:-right-12" z={120} icon={Users} title="+12 clients" sub="Aujourd'hui" delay="1.5s" />
+        <Floating className="-left-6 top-10 md:-left-14" z={90} icon={Bike} title="Suivi du livreur" sub="En temps réel" />
+        <Floating className="-right-4 top-24 md:-right-12" z={120} icon={Users} title="Nouveaux clients" sub="Notifiés en direct" delay="1.5s" />
         <Floating className="bottom-8 left-1/3" z={150} icon={Globe} title="Site publié" sub="eloogo.app/s/votre-nom" delay="3s" />
         <Floating className="-right-2 bottom-24 hidden md:flex" z={70} icon={ShieldCheck} title="Données isolées" sub="Par entreprise" delay="2s" />
-        <Floating className="-left-4 bottom-20 hidden md:flex" z={60} icon={BarChart3} title="Rapport hebdo" sub="+18 % vs. S-1" delay="4s" />
+        <Floating className="-left-4 bottom-20 hidden md:flex" z={60} icon={BarChart3} title="Analytics" sub="Visites et conversions" delay="4s" />
       </div>
     </div>
   );
