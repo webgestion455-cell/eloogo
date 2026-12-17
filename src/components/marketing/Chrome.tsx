@@ -1,7 +1,7 @@
 import { openCookieSettings } from "@/components/CookieConsent";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Menu, X, ArrowRight, ShieldCheck, LockKeyhole, KeyRound, Database } from "lucide-react";
+import { Menu, X, ArrowRight, ShieldCheck, LockKeyhole, KeyRound, Database, Home, PanelsTopLeft, Layers3, BadgeEuro, CircleUserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/lib/theme";
@@ -107,10 +107,27 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         </div>
       </footer>
       <div className="h-16 md:hidden" />
-      <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        {[{ to: "/", label: "Accueil" }, { to: "/fonctionnalites", label: "Produit" }, { to: "/secteurs", label: "Secteurs" }, { to: "/tarifs", label: "Tarifs" }, { to: "/auth", label: "Compte" }].map((l) => (
-          <Link key={l.to} to={l.to} activeOptions={{ exact: l.to === "/" }} className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
-            <span className="h-1.5 w-1.5 rounded-full bg-primary opacity-0 transition [[aria-current=page]_&]:opacity-100" />{l.label}
+      <nav
+        aria-label="Navigation mobile"
+        className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 border-t border-border/80 bg-background/95 px-1 pt-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-8px_28px_rgba(15,23,42,0.08)] backdrop-blur-xl md:hidden"
+      >
+        {[
+          { to: "/", label: "Accueil", Icon: Home },
+          { to: "/fonctionnalites", label: "Produit", Icon: PanelsTopLeft },
+          { to: "/secteurs", label: "Secteurs", Icon: Layers3 },
+          { to: "/tarifs", label: "Tarifs", Icon: BadgeEuro },
+          { to: "/auth", label: "Compte", Icon: CircleUserRound },
+        ].map(({ to, label, Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            activeOptions={{ exact: to === "/" }}
+            aria-label={label}
+            className="group flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-medium tracking-[0.01em] text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            activeProps={{ className: "bg-primary/[0.07] text-primary font-semibold" }}
+          >
+            <Icon aria-hidden="true" className="h-[21px] w-[21px] shrink-0 stroke-[1.8] transition-transform duration-200 group-hover:-translate-y-0.5" />
+            <span className="max-w-full truncate">{label}</span>
           </Link>
         ))}
       </nav>
