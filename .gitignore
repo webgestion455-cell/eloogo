@@ -39,3 +39,8 @@ dist-ssr
 *.pem
 *.key
 .secrets
+
+# Playwright artifacts
+playwright-report/
+test-results/
+playwright/.cache/
