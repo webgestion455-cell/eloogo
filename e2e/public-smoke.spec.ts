@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+const baseURL = process.env.E2E_BASE_URL ?? "https://eloogo.app";
 const publicRoutes = ["/", "/marketplace"];
 
 for (const route of publicRoutes) {
