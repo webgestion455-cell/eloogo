@@ -11,7 +11,7 @@ for (const route of publicRoutes) {
     const response = await page.goto(route, { waitUntil: "domcontentloaded" });
 
     expect(response, `No document response for ${route}`).not.toBeNull();
-    expect(response!.status(), `Unexpected HTTP status for ${route}`).toBeLessThan(500);
+    expect(response!.status(), `Unexpected HTTP status for ${route}`).toBeLessThan(400);
     await expect(page.locator("body")).toBeVisible();
     await expect(page.locator("body")).not.toBeEmpty();
     await page.waitForLoadState("networkidle").catch(() => undefined);
