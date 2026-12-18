@@ -11,6 +11,7 @@ These tests target the ElooGo **web** application only. The default target is th
 
 ```sh
 bun install
+bun add -d @playwright/test
 bunx playwright install chromium
 bunx playwright test
 ```
