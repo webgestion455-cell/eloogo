@@ -7,6 +7,7 @@ import { formatMoney } from "@/modules/shop/format";
 import { rememberOrder, useShop } from "@/modules/shop/shop-context";
 import { statusLabel } from "@/modules/shop/status";
 import { speak } from "@/modules/shop/voice";
+import { DeliveryPanel } from "@/components/shop/DeliveryPanel";
 import { useEffect } from "react";
 
 export const Route = createFileRoute("/shop/orders/$orderNumber")({
@@ -184,6 +185,13 @@ function OrderPage() {
           </section>
         );
       })}
+
+      <DeliveryPanel
+        orderNumber={order.order_number}
+        stores={Object.fromEntries(
+          order.seller_orders.map((so) => [so.id, one(so.store)?.name ?? ""]),
+        )}
+      />
 
       <section className="eg-card mt-6 space-y-2 p-5">
         <div className="flex justify-between">
