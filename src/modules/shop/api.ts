@@ -190,12 +190,133 @@ export const shopApi = {
       { method: "POST" },
       true,
     ),
+  delivery: (orderNumber: string) =>
+    call<DeliveryState>(
+      `/api/marketplace/orders/${encodeURIComponent(orderNumber)}/delivery`,
+      {},
+      true,
+    ),
+  confirmReceipt: (orderNumber: string, sellerOrderId: string) =>
+    call<{ delivery: unknown }>(
+      `/api/marketplace/orders/${encodeURIComponent(orderNumber)}/delivery`,
+      { method: "POST", body: JSON.stringify({ sellerOrderId }) },
+      true,
+    ),
+  openDispute: (body: {
+    orderNumber: string;
+    sellerOrderId: string;
+    reasonCode: string;
+    description: string;
+  }) =>
+    call<{ dispute: unknown }>(
+      "/api/marketplace/disputes",
+      { method: "POST", body: JSON.stringify({ role: "buyer", ...body }) },
+      true,
+    ),
+  postDispute: (
+    disputeId: string,
+    body: {
+      role: "buyer" | "seller" | "admin";
+      orderNumber?: string;
+      message: string;
+      evidenceUrl?: string;
+      newStatus?: string;
+    },
+  ) =>
+    call<{ dispute: unknown }>(
+      `/api/marketplace/disputes/${encodeURIComponent(disputeId)}/events`,
+      { method: "POST", body: JSON.stringify(body) },
+      true,
+    ),
+  adminDisputes: () => call<AdminDisputeCenter>("/api/marketplace/admin/disputes", {}, true),
+  resolveDispute: (disputeId: string, outcome: "release" | "refund", note: string) =>
+    call<{ dispute: unknown }>(
+      "/api/marketplace/admin/disputes",
+      { method: "POST", body: JSON.stringify({ disputeId, outcome, note }) },
+      true,
+    ),
+  verifyDeliveryCode: (sellerOrderId: string, code: string) =>
+    call<{ delivery: unknown }>(
+      "/api/marketplace/seller/delivery-code",
+      { method: "POST", body: JSON.stringify({ sellerOrderId, code }) },
+      true,
+    ),
+  sellerWorkspace: () =>
+    call<{
+      orders: Array<{
+        id: string;
+        status: string;
+        subtotal_minor: number | string;
+        currency: string;
+        items: Array<{ id: string; product_title_snapshot: string; quantity: number }>;
+      }>;
+    }>("/api/marketplace/seller/workspace", {}, true),
   addressSuggestions: (q: string, country: string) =>
     call<{ suggestions: AddressSuggestion[] }>(
       `/api/marketplace/address-suggestions?q=${encodeURIComponent(q)}&country=${country}`,
     ).then((r) => r.suggestions),
 };
 
+export type DisputeEvent = {
+  id: string;
+  actor_role: string;
+  kind: string;
+  message: string;
+  evidence_url: string | null;
+  created_at: string;
+};
+export type ShopDispute = {
+  id: string;
+  seller_order_id: string;
+  reason_code: string;
+  description: string;
+  status: string;
+  resolution_note: string | null;
+  created_at: string;
+  resolved_at: string | null;
+  events: DisputeEvent[];
+};
+export type DeliveryState = {
+  codeConfigured: boolean;
+  sellerOrders: Array<{
+    id: string;
+    status: string;
+    code: string | null;
+    confirmation: {
+      method: string;
+      proof_at: string;
+      contest_until: string | null;
+      finalized_at: string | null;
+      finalized_method: string | null;
+    } | null;
+    disputes: ShopDispute[];
+  }>;
+};
+export type AdminDispute = ShopDispute & {
+  opened_by_role: string;
+  order:
+    | {
+        order_number: string;
+        buyer_email: string;
+        currency: string;
+        grand_total_minor: number | string;
+      }
+    | {
+        order_number: string;
+        buyer_email: string;
+        currency: string;
+        grand_total_minor: number | string;
+      }[]
+    | null;
+};
+export type AdminDisputeCenter = {
+  summary: {
+    activeDisputes: number;
+    awaitingContestWindow: number;
+    heldFundsByCurrency: Record<string, string>;
+  };
+  disputes: AdminDispute[];
+};
 export type AddressSuggestion = {
   label: string;
   line1: string;
@@ -311,6 +432,45 @@ const MESSAGES: Record<string, { fr: string; en: string }> = {
     fr: "Cette boutique n’est pas encore prête à vendre.",
     en: "This store is not ready to sell yet.",
   },
+  MARKETPLACE_DELIVERY_CODE_INVALID: { fr: "Code incorrect.", en: "Wrong code." },
+  MARKETPLACE_DELIVERY_CODE_LOCKED: {
+    fr: "Trop d’essais. Réessayez dans 30 minutes.",
+    en: "Too many attempts. Try again in 30 minutes.",
+  },
+  MARKETPLACE_DELIVERY_CODE_ALREADY_USED: {
+    fr: "Ce code a déjà été utilisé.",
+    en: "This code has already been used.",
+  },
+  MARKETPLACE_DELIVERY_CODE_NOT_CONFIGURED: {
+    fr: "Le code de livraison n’est pas encore activé.",
+    en: "Delivery codes are not enabled yet.",
+  },
+  MARKETPLACE_DELIVERY_ORDER_NOT_SHIPPED: {
+    fr: "Cette commande n’est pas en cours de livraison.",
+    en: "This order is not out for delivery.",
+  },
+  MARKETPLACE_DELIVERY_OPEN_DISPUTE: {
+    fr: "Un litige est ouvert sur cette commande.",
+    en: "A dispute is open on this order.",
+  },
+  MARKETPLACE_DISPUTE_ORDER_NOT_ELIGIBLE: {
+    fr: "Cette commande ne peut plus faire l’objet d’un litige.",
+    en: "This order can no longer be disputed.",
+  },
+  MARKETPLACE_DISPUTE_ALREADY_OPEN: {
+    fr: "Un litige est déjà ouvert.",
+    en: "A dispute is already open.",
+  },
+  MARKETPLACE_DISPUTE_CLOSED: { fr: "Ce litige est clos.", en: "This dispute is closed." },
+  MARKETPLACE_DISPUTE_DECISION_NOTE_REQUIRED: {
+    fr: "La décision doit être motivée (20 caractères minimum).",
+    en: "The decision must be justified (20 characters minimum).",
+  },
+  MARKETPLACE_ADMIN_FORBIDDEN: {
+    fr: "Accès réservé aux administrateurs.",
+    en: "Administrators only.",
+  },
+  MARKETPLACE_AUTH_REQUIRED: { fr: "Connexion requise.", en: "Sign-in required." },
   MARKETPLACE_COLLECTION_MODE_NOT_READY: {
     fr: "Cette boutique n’est pas encore prête à encaisser.",
     en: "This store is not ready to take payments yet.",

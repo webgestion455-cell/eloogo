@@ -1,3 +1,4 @@
+import {declareSellerDelivery} from "./delivery.service.server";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -76,13 +77,8 @@ export async function updateMarketplaceSellerOrder(request:Request,input:unknown
  const {data:shipment,error:shipmentError}=await db.from("mp_shipments").select("id,status").eq("seller_order_id",order.id).maybeSingle();
  if(shipmentError)throw new Error("MARKETPLACE_SHIPMENT_LOOKUP_FAILED");
  if(!shipment||!["in_transit","out_for_delivery"].includes(shipment.status))throw new Error("MARKETPLACE_SHIPMENT_NOT_DELIVERABLE");
- const now=new Date().toISOString();
- const {error:updateShipment}=await db.from("mp_shipments").update({status:"delivered",delivered_at:now,updated_at:now}).eq("id",shipment.id);
- if(updateShipment)throw new Error("MARKETPLACE_SHIPMENT_STATUS_UPDATE_FAILED");
- const {error:eventError}=await db.from("mp_shipment_events").insert({shipment_id:shipment.id,event_code:"delivered",event_label:"Commande livrée",event_at:now,source:"seller"});
- if(eventError)throw new Error("MARKETPLACE_SHIPMENT_EVENT_FAILED");
- const {data:deliveredOrder,error:deliveryUpdateError}=await db.from("mp_seller_orders").update({status:"delivered",updated_at:now}).eq("id",order.id).eq("seller_account_id",seller.id).select("id,status").single();
- if(deliveryUpdateError)throw new Error("MARKETPLACE_ORDER_STATUS_UPDATE_FAILED");return deliveredOrder;
+ const declared=await declareSellerDelivery(db,order.id,userId);
+ return {id:order.id,status:order.status,delivery:declared.status,contestUntil:declared.contest_until??null};
 }
 
 const inventorySchema=z.object({variantId:z.string().uuid(),quantityAvailable:z.number().int().min(0).max(10000000)});
