@@ -1,3 +1,4 @@
+# This check formats the Marketplace code before linting it in the Worker build.
 #!/usr/bin/env bash
 set -euo pipefail
 
