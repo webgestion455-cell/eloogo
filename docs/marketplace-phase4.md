@@ -14,11 +14,15 @@ tant qu'un prestataire habilité n'a pas confirmé par écrit un mécanisme de c
 | Décision « libérer » | Commande `delivered`, fonds retirables |
 
 ## Mise en production (dans cet ordre)
-1. Appliquer `supabase/migrations/20261220120000_marketplace_delivery_proof_disputes.sql`.
+1. Appliquer `supabase/migrations/20261220231956_marketplace_delivery_proof_disputes.sql`.
 2. Définir le secret Worker `MARKETPLACE_DELIVERY_CODE_SECRET` (≥ 32 caractères aléatoires). Sans lui, le code est désactivé
    et l'acheteur confirme avec le bouton.
-3. Définir `LOVABLE_CRON_SECRET` si ce n'est pas déjà fait ; la libération automatique tourne dans le `scheduled` du Worker.
-4. Ajouter `marketplace.eloogo.app` dans les URL autorisées de Supabase Auth.
+3. La libération automatique utilise le Cron Trigger déjà actif du Worker (toutes les 15 minutes) ; aucun secret cron supplémentaire n'est nécessaire.
+4. L'administration exige une session MFA de niveau AAL2 (code TOTP).
+
+## Configuration Auth
+
+Le flux de connexion par mot de passe et TOTP ne nécessite pas de redirection externe. Pour les futurs liens de confirmation ou de récupération d'accès depuis le sous-domaine, ajouter `https://marketplace.eloogo.app/**` aux URL de redirection autorisées dans Supabase Auth.
 
 ## Pages
 - Acheteur : `/orders/<numéro>` (code, confirmation, litige) ; vendeur : `/seller/delivery` ; administrateur : `/admin/disputes`.
