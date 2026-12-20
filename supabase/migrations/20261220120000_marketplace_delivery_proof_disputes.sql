@@ -74,17 +74,6 @@ revoke all on public.mp_delivery_codes, public.mp_delivery_confirmations, public
 -- No RLS policies on purpose: these tables are only reachable through the server API (service role),
 -- where buyer / seller / admin ownership is checked before any call.
 
--- Atomic code consumption + delivery proof: a failed proof rolls back the code consumption too.
-create or replace function public.mp_confirm_delivery_code(
-  p_seller_order_id uuid, p_valid boolean, p_actor uuid)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $
-declare v_attempt jsonb;
-begin
-  v_attempt := public.mp_register_code_attempt(p_seller_order_id, p_valid, p_actor);
-  if v_attempt->>'result' <> 'ok' then return v_attempt; end if;
-  return public.mp_record_delivery_proof(p_seller_order_id, 'buyer_code', p_actor, 72);
-end $;
-
 -- Single-use code attempts (the code itself is derived server-side with an HMAC and never stored).
 create or replace function public.mp_register_code_attempt(p_seller_order_id uuid, p_valid boolean, p_actor uuid)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -152,6 +141,17 @@ begin
   if v_buyer then return public.mp_finalize_delivery(v_so.id, p_method); end if;
   return jsonb_build_object('status','awaiting_contest_window','contest_until', v_until);
 end $$;
+
+-- Atomic code consumption + delivery proof: a failed proof rolls back the code consumption too.
+create or replace function public.mp_confirm_delivery_code(
+  p_seller_order_id uuid, p_valid boolean, p_actor uuid)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $
+declare v_attempt jsonb;
+begin
+  v_attempt := public.mp_register_code_attempt(p_seller_order_id, p_valid, p_actor);
+  if v_attempt->>'result' <> 'ok' then return v_attempt; end if;
+  return public.mp_record_delivery_proof(p_seller_order_id, 'buyer_code', p_actor, 72);
+end $;
 
 create or replace function public.mp_finalize_delivery(p_seller_order_id uuid, p_method text)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
