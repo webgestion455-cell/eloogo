@@ -313,8 +313,7 @@ export type AdminDisputeCenter = {
   summary: {
     activeDisputes: number;
     awaitingContestWindow: number;
-    heldFundsMinor: string;
-    currency: string;
+    heldFundsByCurrency: Record<string, string>;
   };
   disputes: AdminDispute[];
 };
