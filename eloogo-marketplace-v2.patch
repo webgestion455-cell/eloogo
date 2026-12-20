@@ -1,0 +1,4269 @@
+From 3e44dbc0bcd11ec1b98b000a002372bab3a750a5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 11:41:58 +0000
+Subject: [PATCH] feat(marketplace): nouvelle vitrine marketplace.eloogo.app
+ (voix FR/EN, panier, commande, suivi)
+
+---
+ src/components/shop/Chrome.tsx          | 218 +++++++
+ src/components/shop/Dictate.tsx         |  37 ++
+ src/components/shop/ProductCard.tsx     | 109 ++++
+ src/components/shop/ShopStyles.tsx      |  57 ++
+ src/components/shop/VoiceAssistant.tsx  | 756 ++++++++++++++++++++++++
+ src/modules/shop/api.ts                 | 329 +++++++++++
+ src/modules/shop/format.ts              |  40 ++
+ src/modules/shop/intent.test.ts         |  44 ++
+ src/modules/shop/intent.ts              | 149 +++++
+ src/modules/shop/languages.ts           | 371 ++++++++++++
+ src/modules/shop/shop-context.tsx       | 149 +++++
+ src/modules/shop/status.ts              |  20 +
+ src/modules/shop/voice.ts               | 117 ++++
+ src/router.tsx                          |  29 +-
+ src/routes/api/public/fedapay-return.ts |   8 +-
+ src/routes/shop.cart.tsx                | 169 ++++++
+ src/routes/shop.checkout.tsx            | 470 +++++++++++++++
+ src/routes/shop.index.tsx               | 307 ++++++++++
+ src/routes/shop.orders.$orderNumber.tsx | 227 +++++++
+ src/routes/shop.p.$id.tsx               | 292 +++++++++
+ src/routes/shop.s.$slug.tsx             |  55 ++
+ src/routes/shop.tsx                     |  89 +++
+ 22 files changed, 4038 insertions(+), 4 deletions(-)
+ create mode 100644 src/components/shop/Chrome.tsx
+ create mode 100644 src/components/shop/Dictate.tsx
+ create mode 100644 src/components/shop/ProductCard.tsx
+ create mode 100644 src/components/shop/ShopStyles.tsx
+ create mode 100644 src/components/shop/VoiceAssistant.tsx
+ create mode 100644 src/modules/shop/api.ts
+ create mode 100644 src/modules/shop/format.ts
+ create mode 100644 src/modules/shop/intent.test.ts
+ create mode 100644 src/modules/shop/intent.ts
+ create mode 100644 src/modules/shop/languages.ts
+ create mode 100644 src/modules/shop/shop-context.tsx
+ create mode 100644 src/modules/shop/status.ts
+ create mode 100644 src/modules/shop/voice.ts
+ create mode 100644 src/routes/shop.cart.tsx
+ create mode 100644 src/routes/shop.checkout.tsx
+ create mode 100644 src/routes/shop.index.tsx
+ create mode 100644 src/routes/shop.orders.$orderNumber.tsx
+ create mode 100644 src/routes/shop.p.$id.tsx
+ create mode 100644 src/routes/shop.s.$slug.tsx
+ create mode 100644 src/routes/shop.tsx
+
+diff --git a/src/components/shop/Chrome.tsx b/src/components/shop/Chrome.tsx
+new file mode 100644
+index 0000000..3a89551
+--- /dev/null
++++ b/src/components/shop/Chrome.tsx
+@@ -0,0 +1,218 @@
++import { useState, type FormEvent } from "react";
++import { Link, useNavigate } from "@tanstack/react-router";
++import { Check, ChevronDown, Home, Languages, Mic, Search, ShoppingBag } from "lucide-react";
++import { useShop } from "@/modules/shop/shop-context";
++import { LANGUAGES } from "@/modules/shop/languages";
++
++export function LogoMark({ size = 36 }: { size?: number }) {
++  return (
++    <span
++      aria-hidden
++      className="grid place-items-center font-extrabold"
++      style={{
++        width: size,
++        height: size,
++        borderRadius: size / 3,
++        background: "linear-gradient(135deg,#f1d78f,#d4a64a)",
++        color: "#0b1220",
++        fontSize: size * 0.5,
++      }}
++    >
++      E
++    </span>
++  );
++}
++
++function LanguageMenu() {
++  const { langCode, setLangCode } = useShop();
++  const current = LANGUAGES.find((l) => l.code === langCode) ?? LANGUAGES[0]!;
++  return (
++    <details className="relative">
++      <summary
++        className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full border px-3 text-sm font-semibold"
++        style={{ borderColor: "var(--line)", background: "#fff" }}
++        aria-label="Language / Langue"
++      >
++        <Languages className="h-4 w-4" aria-hidden />
++        <span className="hidden sm:inline">{current.native}</span>
++        <ChevronDown className="h-3.5 w-3.5" aria-hidden />
++      </summary>
++      <ul
++        className="absolute right-0 z-50 mt-2 max-h-[70vh] w-64 overflow-auto rounded-2xl border bg-white p-2 shadow-2xl"
++        style={{ borderColor: "var(--line)" }}
++      >
++        {LANGUAGES.map((language) => (
++          <li key={language.code}>
++            <button
++              type="button"
++              onClick={(event) => {
++                setLangCode(language.code);
++                (
++                  event.currentTarget.closest("details") as HTMLDetailsElement | null
++                )?.removeAttribute("open");
++              }}
++              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--gold-soft)]"
++            >
++              <span className="font-semibold">{language.native}</span>
++              {language.code === langCode ? (
++                <Check className="h-4 w-4" aria-hidden />
++              ) : language.ui === "pending" ? (
++                <span
++                  className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
++                  style={{ background: "var(--gold-soft)" }}
++                >
++                  validation
++                </span>
++              ) : null}
++            </button>
++          </li>
++        ))}
++      </ul>
++    </details>
++  );
++}
++
++export function ShopHeader() {
++  const { t, cartCount } = useShop();
++  const navigate = useNavigate();
++  const [query, setQuery] = useState("");
++  const submit = (event: FormEvent) => {
++    event.preventDefault();
++    const q = query.trim();
++    void navigate({ to: "/shop", search: q ? { q } : {} });
++  };
++  return (
++    <header className="eg-glass sticky top-0 z-40 border-b" style={{ borderColor: "var(--line)" }}>
++      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
++        <Link to="/shop" className="flex items-center gap-2.5" aria-label="ElooGo Marketplace">
++          <LogoMark />
++          <span className="leading-none">
++            <span className="eg-display block text-xl font-bold">ElooGo</span>
++            <span
++              className="block text-[10px] font-bold uppercase tracking-[.22em]"
++              style={{ color: "var(--gold)" }}
++            >
++              {t("brand")}
++            </span>
++          </span>
++        </Link>
++        <form onSubmit={submit} role="search" className="relative ml-2 hidden flex-1 md:block">
++          <Search
++            className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2"
++            style={{ color: "var(--muted)" }}
++            aria-hidden
++          />
++          <input
++            value={query}
++            onChange={(e) => setQuery(e.target.value)}
++            placeholder={t("search_placeholder")}
++            aria-label={t("search_placeholder")}
++            className="eg-input pl-12"
++            style={{ borderRadius: 999 }}
++          />
++        </form>
++        <div className="ml-auto flex items-center gap-2">
++          <LanguageMenu />
++          <Link
++            to="/shop/cart"
++            className="relative grid h-11 w-11 place-items-center rounded-full eg-ink-btn"
++            aria-label={t("nav_cart")}
++          >
++            <ShoppingBag className="h-5 w-5" aria-hidden />
++            {cartCount > 0 ? (
++              <span
++                className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-extrabold"
++                style={{ background: "var(--gold)", color: "var(--ink)" }}
++              >
++                {cartCount}
++              </span>
++            ) : null}
++          </Link>
++        </div>
++      </div>
++      <form onSubmit={submit} role="search" className="px-4 pb-3 md:hidden">
++        <div className="relative">
++          <Search
++            className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2"
++            style={{ color: "var(--muted)" }}
++            aria-hidden
++          />
++          <input
++            value={query}
++            onChange={(e) => setQuery(e.target.value)}
++            placeholder={t("search_placeholder")}
++            aria-label={t("search_placeholder")}
++            className="eg-input pl-12"
++            style={{ borderRadius: 999 }}
++          />
++        </div>
++      </form>
++    </header>
++  );
++}
++
++export function ShopFooter() {
++  const { t } = useShop();
++  return (
++    <footer className="mt-20 text-white" style={{ background: "var(--ink)" }}>
++      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-12 pb-32 sm:px-6 md:flex-row md:items-center md:justify-between md:pb-12">
++        <div className="flex items-center gap-3">
++          <LogoMark size={40} />
++          <p className="max-w-sm text-sm text-white/70">{t("footer_text")}</p>
++        </div>
++        <nav
++          className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold text-white/80"
++          aria-label="Footer"
++        >
++          <a href="https://eloogo.app">{t("footer_main")}</a>
++          <a href="https://eloogo.app/marketplace/sell">{t("nav_sell")}</a>
++          <a href="https://eloogo.app/assistance">{t("footer_support")}</a>
++          <a href="https://eloogo.app/privacy">{t("footer_privacy")}</a>
++          <a href="https://eloogo.app/terms">{t("footer_terms")}</a>
++        </nav>
++      </div>
++    </footer>
++  );
++}
++
++/** Large, icon-first mobile navigation for people who rely on pictograms. */
++export function ShopBottomNav({ onVoice }: { onVoice: () => void }) {
++  const { t, cartCount } = useShop();
++  const item = "flex flex-1 flex-col items-center gap-1 py-2 text-[11px] font-bold";
++  return (
++    <nav
++      className="eg-glass fixed inset-x-0 bottom-0 z-40 border-t md:hidden"
++      style={{ borderColor: "var(--line)", paddingBottom: "env(safe-area-inset-bottom)" }}
++      aria-label="Navigation"
++    >
++      <div className="mx-auto flex max-w-md items-end px-2">
++        <Link to="/shop" className={item}>
++          <Home className="h-6 w-6" aria-hidden />
++          {t("nav_home")}
++        </Link>
++        <button
++          type="button"
++          onClick={onVoice}
++          className="-mt-6 flex flex-1 flex-col items-center gap-1 pb-2 text-[11px] font-bold"
++          aria-label={t("hero_cta_voice")}
++        >
++          <span className="eg-mic h-16 w-16 shadow-xl">
++            <Mic className="h-7 w-7" aria-hidden />
++          </span>
++        </button>
++        <Link to="/shop/cart" className={`${item} relative`}>
++          <ShoppingBag className="h-6 w-6" aria-hidden />
++          {t("nav_cart")}
++          {cartCount > 0 ? (
++            <span
++              className="absolute right-[28%] top-0 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-extrabold"
++              style={{ background: "var(--gold)" }}
++            >
++              {cartCount}
++            </span>
++          ) : null}
++        </Link>
++      </div>
++    </nav>
++  );
++}
+diff --git a/src/components/shop/Dictate.tsx b/src/components/shop/Dictate.tsx
+new file mode 100644
+index 0000000..6b0a653
+--- /dev/null
++++ b/src/components/shop/Dictate.tsx
+@@ -0,0 +1,37 @@
++import { useRef, useState } from "react";
++import { Mic } from "lucide-react";
++import { listenOnce, voiceSupport } from "@/modules/shop/voice";
++import { useShop } from "@/modules/shop/shop-context";
++
++/** Dictation button for a form field. It is hidden when speech recognition is unavailable. */
++export function DictateButton({ onText }: { onText: (text: string) => void }) {
++  const { t, bcp47 } = useShop();
++  const [live, setLive] = useState(false);
++  const session = useRef<{ stop: () => void } | null>(null);
++  if (typeof window !== "undefined" && !voiceSupport().stt) return null;
++  const toggle = () => {
++    if (live) {
++      session.current?.stop();
++      return;
++    }
++    setLive(true);
++    session.current = listenOnce(bcp47, {
++      onFinal: (text) => onText(text.replace(/\.$/, "")),
++      onError: () => setLive(false),
++      onEnd: () => setLive(false),
++    });
++    if (!session.current) setLive(false);
++  };
++  return (
++    <button
++      type="button"
++      onClick={toggle}
++      className="eg-mic h-12 w-12 shrink-0"
++      data-live={live}
++      aria-pressed={live}
++      aria-label={t("dictate")}
++    >
++      <Mic className="h-5 w-5" aria-hidden />
++    </button>
++  );
++}
+diff --git a/src/components/shop/ProductCard.tsx b/src/components/shop/ProductCard.tsx
+new file mode 100644
+index 0000000..aeb7f57
+--- /dev/null
++++ b/src/components/shop/ProductCard.tsx
+@@ -0,0 +1,109 @@
++import { Link } from "@tanstack/react-router";
++import { Volume2 } from "lucide-react";
++import { lowestPrice, productImages, stockOf, type ShopProduct } from "@/modules/shop/api";
++import { formatMoney, initials } from "@/modules/shop/format";
++import { useShop } from "@/modules/shop/shop-context";
++import { speak } from "@/modules/shop/voice";
++
++export function ProductCard({ product, index = 0 }: { product: ShopProduct; index?: number }) {
++  const { t, lang, bcp47 } = useShop();
++  const image = productImages(product)[0];
++  const available = product.variants.some((v) => v.active && stockOf(v) > 0);
++  const price = lowestPrice(product);
++  const compare = Number(product.compare_at_price_minor ?? 0);
++  const discount = compare > price ? Math.round((1 - price / compare) * 100) : 0;
++  const locale = lang === "fr" ? "fr-FR" : "en-US";
++  const readAloud = () => {
++    void speak(`${product.title}. ${formatMoney(price, product.currency, locale)}.`, bcp47);
++  };
++  return (
++    <article
++      className="eg-card eg-rise relative flex flex-col overflow-hidden"
++      style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
++    >
++      <Link
++        to="/shop/p/$id"
++        params={{ id: product.id }}
++        className="block"
++        aria-label={product.title}
++      >
++        <div className="eg-img relative aspect-[4/5] w-full">
++          {image?.url ? (
++            <img
++              src={image.url}
++              alt={image.alt_text || product.title}
++              loading="lazy"
++              decoding="async"
++            />
++          ) : (
++            <div
++              className="grid h-full w-full place-items-center eg-display text-5xl font-bold"
++              style={{ color: "var(--gold)" }}
++            >
++              {initials(product.title)}
++            </div>
++          )}
++          {discount > 0 ? (
++            <span
++              className="absolute left-3 top-3 rounded-full px-2.5 py-1 text-xs font-extrabold"
++              style={{ background: "var(--ink)", color: "var(--gold-2)" }}
++            >
++              -{discount}%
++            </span>
++          ) : null}
++          {!available ? (
++            <div className="absolute inset-0 grid place-items-center bg-white/70 text-sm font-extrabold uppercase tracking-wider">
++              {t("out_of_stock")}
++            </div>
++          ) : null}
++        </div>
++        <div className="space-y-1 p-4 pb-2">
++          <p
++            className="truncate text-xs font-semibold uppercase tracking-wider"
++            style={{ color: "var(--muted)" }}
++          >
++            {product.store.name}
++          </p>
++          <h3 className="line-clamp-2 min-h-[2.6em] text-[15px] font-bold leading-snug">
++            {product.title}
++          </h3>
++        </div>
++      </Link>
++      <div className="mt-auto flex items-end justify-between gap-2 px-4 pb-4">
++        <div>
++          {compare > price ? (
++            <p className="text-xs line-through" style={{ color: "var(--muted)" }}>
++              {formatMoney(compare, product.currency, locale)}
++            </p>
++          ) : null}
++          <p className="text-lg font-extrabold">{formatMoney(price, product.currency, locale)}</p>
++        </div>
++        <button
++          type="button"
++          onClick={readAloud}
++          className="grid h-11 w-11 place-items-center rounded-full border"
++          style={{ borderColor: "var(--line)" }}
++          aria-label={`${t("listen")} : ${product.title}`}
++        >
++          <Volume2 className="h-5 w-5" aria-hidden />
++        </button>
++      </div>
++    </article>
++  );
++}
++
++export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
++  return (
++    <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4" aria-hidden>
++      {Array.from({ length: count }, (_, i) => (
++        <div key={i} className="eg-card overflow-hidden">
++          <div className="aspect-[4/5] animate-pulse" style={{ background: "#efe6d2" }} />
++          <div className="space-y-2 p-4">
++            <div className="h-3 w-1/3 animate-pulse rounded" style={{ background: "#efe6d2" }} />
++            <div className="h-4 w-4/5 animate-pulse rounded" style={{ background: "#efe6d2" }} />
++          </div>
++        </div>
++      ))}
++    </div>
++  );
++}
+diff --git a/src/components/shop/ShopStyles.tsx b/src/components/shop/ShopStyles.tsx
+new file mode 100644
+index 0000000..3df87b7
+--- /dev/null
++++ b/src/components/shop/ShopStyles.tsx
+@@ -0,0 +1,57 @@
++/** Scoped design tokens and motion for the ElooGo Marketplace (Luxury Tech × Premium Commerce × Inclusive Design). */
++export const SHOP_FONT_LINKS = [
++  { rel: "preconnect", href: "https://fonts.googleapis.com" },
++  { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" as const },
++  {
++    rel: "stylesheet",
++    href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
++  },
++];
++
++const CSS = `
++.eg{--ink:#0b1220;--ink-2:#151e35;--gold:#d4a64a;--gold-2:#f1d78f;--gold-soft:#f7ecd0;--ivory:#fbf8f3;--paper:#ffffff;--line:#e8e1d4;--muted:#667085;--emerald:#0f9d7a;--danger:#c2410c;
++ font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;background:var(--ivory);color:var(--ink);min-height:100dvh;-webkit-font-smoothing:antialiased}
++.eg *{box-sizing:border-box}
++.eg-display{font-family:'Fraunces',Georgia,serif;letter-spacing:-.02em}
++.eg a{color:inherit}
++.eg-focus:focus-visible,.eg button:focus-visible,.eg a:focus-visible,.eg input:focus-visible,.eg select:focus-visible,.eg summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:12px}
++.eg-skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;z-index:100}
++.eg-skip:focus{left:12px}
++.eg-hero{position:relative;overflow:hidden;background:radial-gradient(1200px 500px at 85% -10%,rgba(212,166,74,.28),transparent 60%),radial-gradient(800px 400px at -10% 110%,rgba(15,157,122,.22),transparent 60%),linear-gradient(160deg,var(--ink) 0%,var(--ink-2) 100%);color:#fff}
++.eg-grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 70% 30%,#000 0%,transparent 70%)}
++.eg-orb{position:absolute;border-radius:999px;filter:blur(60px);opacity:.55;animation:eg-float 14s ease-in-out infinite}
++@keyframes eg-float{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-24px,0)}}
++@keyframes eg-rise{from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:none}}
++@keyframes eg-pulse{0%{box-shadow:0 0 0 0 rgba(212,166,74,.55)}100%{box-shadow:0 0 0 26px rgba(212,166,74,0)}}
++@keyframes eg-wave{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
++.eg-rise{animation:eg-rise .6s cubic-bezier(.2,.7,.2,1) both}
++.eg-gold-btn{background:linear-gradient(135deg,var(--gold-2),var(--gold));color:var(--ink);font-weight:700;box-shadow:0 10px 30px -10px rgba(212,166,74,.7);transition:transform .2s,box-shadow .2s}
++.eg-gold-btn:hover{transform:translateY(-2px);box-shadow:0 16px 36px -12px rgba(212,166,74,.85)}
++.eg-gold-btn:disabled{opacity:.55;transform:none;cursor:not-allowed}
++.eg-ink-btn{background:var(--ink);color:#fff;font-weight:700;transition:transform .2s,background .2s}
++.eg-ink-btn:hover{background:var(--ink-2);transform:translateY(-1px)}
++.eg-ink-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
++.eg-card{background:var(--paper);border:1px solid var(--line);border-radius:22px;transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s,border-color .3s}
++.eg-card:hover{transform:translateY(-4px);box-shadow:0 24px 50px -28px rgba(11,18,32,.35);border-color:#dccfae}
++.eg-img{overflow:hidden;background:linear-gradient(135deg,#efe6d2,#f7f1e4)}
++.eg-img img{width:100%;height:100%;object-fit:cover;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
++.eg-card:hover .eg-img img{transform:scale(1.06)}
++.eg-chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:10px 16px;font-weight:600;font-size:14px;white-space:nowrap;transition:all .2s}
++.eg-chip:hover{border-color:var(--gold)}
++.eg-chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
++.eg-input{width:100%;min-height:52px;border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:12px 16px;font-size:16px;color:var(--ink)}
++.eg-input:focus{border-color:var(--gold);outline:none;box-shadow:0 0 0 4px rgba(212,166,74,.22)}
++.eg-label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:var(--ink-2)}
++.eg-mic{position:relative;display:grid;place-items:center;border-radius:999px;background:linear-gradient(135deg,var(--gold-2),var(--gold));color:var(--ink)}
++.eg-mic[data-live=true]{animation:eg-pulse 1.4s infinite}
++.eg-bars{display:flex;gap:4px;align-items:center;height:28px}
++.eg-bars i{display:block;width:4px;height:100%;border-radius:4px;background:var(--gold);animation:eg-wave 1s ease-in-out infinite}
++.eg-bars i:nth-child(2){animation-delay:.12s}.eg-bars i:nth-child(3){animation-delay:.24s}.eg-bars i:nth-child(4){animation-delay:.36s}.eg-bars i:nth-child(5){animation-delay:.48s}
++.eg-scroll{scrollbar-width:none}.eg-scroll::-webkit-scrollbar{display:none}
++.eg-glass{background:rgba(251,248,243,.82);backdrop-filter:saturate(1.6) blur(16px);-webkit-backdrop-filter:saturate(1.6) blur(16px)}
++@media (prefers-reduced-motion:reduce){.eg *{animation:none!important;transition:none!important}}
++`;
++
++export function ShopStyles() {
++  return <style dangerouslySetInnerHTML={{ __html: CSS }} />;
++}
+diff --git a/src/components/shop/VoiceAssistant.tsx b/src/components/shop/VoiceAssistant.tsx
+new file mode 100644
+index 0000000..99d10a0
+--- /dev/null
++++ b/src/components/shop/VoiceAssistant.tsx
+@@ -0,0 +1,756 @@
++import { useCallback, useEffect, useImperativeHandle, useRef, useState, forwardRef } from "react";
++import { useNavigate } from "@tanstack/react-router";
++import {
++  Loader2,
++  Mic,
++  Package,
++  Search,
++  ShoppingBag,
++  Volume2,
++  Wallet,
++  X,
++  RotateCcw,
++} from "lucide-react";
++import {
++  one,
++  productImages,
++  shopApi,
++  stockOf,
++  type ShopProduct,
++  type ShopVariant,
++} from "@/modules/shop/api";
++import { formatMoney } from "@/modules/shop/format";
++import { parseIntent, normalize } from "@/modules/shop/intent";
++import { isFullySupported } from "@/modules/shop/languages";
++import { lastOrder, useShop } from "@/modules/shop/shop-context";
++import { statusLabel } from "@/modules/shop/status";
++import { hasVoiceFor, listenOnce, speak, stopSpeaking, voiceSupport } from "@/modules/shop/voice";
++
++type Message = { from: "user" | "assistant"; text: string };
++type Stage = "idle" | "pick_variant" | "confirm_add";
++export type VoiceAssistantHandle = { open: () => void };
++
++const T = {
++  fr: {
++    found: (n: number) => `J’ai trouvé ${n} produit${n > 1 ? "s" : ""}.`,
++    none: (q: string) => `Je n’ai rien trouvé pour « ${q} ». Essayez avec d’autres mots.`,
++    pickProduct: "Dites le numéro du produit qui vous intéresse.",
++    item: (i: number, title: string, price: string) => `Numéro ${i} : ${title}, ${price}.`,
++    options: (title: string) => `Vous avez choisi ${title}. Voici les options.`,
++    pickVariant: "Quelle option voulez-vous ? Dites son numéro.",
++    askAdd: (title: string, price: string, qty: number) =>
++      `${title}, ${price}${qty > 1 ? `, quantité ${qty}` : ""}. Voulez-vous l’ajouter au panier ? Dites oui ou non.`,
++    added: (count: number, total: string) =>
++      `C’est ajouté. Votre panier contient ${count} article${count > 1 ? "s" : ""} pour ${total}. Dites « commander » pour continuer, ou cherchez un autre produit.`,
++    outOfStock: "Ce produit est épuisé pour le moment.",
++    chooseFirst: "Choisissez d’abord un produit. Dites par exemple : je veux des chaussures.",
++    cartEmpty: "Votre panier est vide.",
++    cartRead: (lines: string, total: string) =>
++      `Dans votre panier : ${lines}. Total des articles : ${total}. La livraison est calculée avec votre adresse avant le paiement.`,
++    checkoutOpen:
++      "Je vous ouvre la page de commande. Remplissez votre adresse, vous pouvez la dicter avec les boutons micro. Je vous demanderai de confirmer avant tout paiement.",
++    nothingToConfirm: "Il n’y a rien à confirmer pour le moment.",
++    confirmed: "Commande confirmée. Je vous redirige vers le paiement sécurisé.",
++    cancelled: "D’accord, j’annule.",
++    noOrder: "Je ne trouve pas de commande récente sur cet appareil.",
++    orderStatus: (num: string, status: string) => `Votre commande ${num} est : ${status}.`,
++    lastEvent: (label: string) => `Dernier événement de livraison : ${label}.`,
++    help: "Je peux chercher un produit, vous lire les prix, ajouter au panier, changer la quantité, ouvrir la commande et suivre votre colis. Dites par exemple : je veux des chaussures noires.",
++    unknown: "Je n’ai pas compris. Dites par exemple : je veux des chaussures noires.",
++    qtySet: (qty: number) => `Quantité ${qty}.`,
++    error: "Une erreur est survenue. Réessayez.",
++    noMic: "Je n’ai rien entendu. Touchez le micro et parlez.",
++    stockLimit: (n: number) => `Il n’en reste que ${n}.`,
++    unit: "pièce",
++  },
++  en: {
++    found: (n: number) => `I found ${n} product${n > 1 ? "s" : ""}.`,
++    none: (q: string) => `I found nothing for “${q}”. Try different words.`,
++    pickProduct: "Say the number of the product you like.",
++    item: (i: number, title: string, price: string) => `Number ${i}: ${title}, ${price}.`,
++    options: (title: string) => `You chose ${title}. Here are the options.`,
++    pickVariant: "Which option do you want? Say its number.",
++    askAdd: (title: string, price: string, qty: number) =>
++      `${title}, ${price}${qty > 1 ? `, quantity ${qty}` : ""}. Do you want to add it to your cart? Say yes or no.`,
++    added: (count: number, total: string) =>
++      `Added. Your cart has ${count} item${count > 1 ? "s" : ""} for ${total}. Say “checkout” to continue, or search for another product.`,
++    outOfStock: "This product is sold out for now.",
++    chooseFirst: "Choose a product first. For example say: I want black shoes.",
++    cartEmpty: "Your cart is empty.",
++    cartRead: (lines: string, total: string) =>
++      `In your cart: ${lines}. Items total: ${total}. Delivery is calculated from your address before payment.`,
++    checkoutOpen:
++      "Opening the checkout page. Fill in your address, you can dictate it with the microphone buttons. I will ask you to confirm before any payment.",
++    nothingToConfirm: "There is nothing to confirm right now.",
++    confirmed: "Order confirmed. Redirecting you to secure payment.",
++    cancelled: "Okay, cancelled.",
++    noOrder: "I can’t find a recent order on this device.",
++    orderStatus: (num: string, status: string) => `Your order ${num} is: ${status}.`,
++    lastEvent: (label: string) => `Latest delivery event: ${label}.`,
++    help: "I can search products, read prices aloud, add to your cart, change quantities, open checkout and track your parcel. For example say: I want black shoes.",
++    unknown: "I didn’t understand. For example say: I want black shoes.",
++    qtySet: (qty: number) => `Quantity ${qty}.`,
++    error: "Something went wrong. Please try again.",
++    noMic: "I heard nothing. Tap the microphone and speak.",
++    stockLimit: (n: number) => `Only ${n} left.`,
++    unit: "piece",
++  },
++} as const;
++
++export const VoiceAssistant = forwardRef<VoiceAssistantHandle>(
++  function VoiceAssistant(_props, ref) {
++    const { t, lang, langCode, bcp47, cart, addToCart } = useShop();
++    const navigate = useNavigate();
++    const copy = T[lang];
++    const locale = lang === "fr" ? "fr-FR" : "en-US";
++
++    const [open, setOpen] = useState(false);
++    const [listening, setListening] = useState(false);
++    const [busy, setBusy] = useState(false);
++    const [interim, setInterim] = useState("");
++    const [messages, setMessages] = useState<Message[]>([]);
++    const [results, setResults] = useState<ShopProduct[]>([]);
++    const [variantChoices, setVariantChoices] = useState<ShopVariant[]>([]);
++    const [notice, setNotice] = useState<string | null>(null);
++    const [typed, setTyped] = useState("");
++    const [showTyped, setShowTyped] = useState(false);
++    const recognition = useRef<{ stop: () => void } | null>(null);
++    const bodyRef = useRef<HTMLDivElement | null>(null);
++    const session = useRef<{
++      results: ShopProduct[];
++      product: ShopProduct | null;
++      variants: ShopVariant[];
++      variant: ShopVariant | null;
++      quantity: number;
++      stage: Stage;
++      last: string;
++    }>({
++      results: [],
++      product: null,
++      variants: [],
++      variant: null,
++      quantity: 1,
++      stage: "idle",
++      last: "",
++    });
++
++    const supportedLanguage = isFullySupported(langCode);
++    const support = typeof window === "undefined" ? { stt: false, tts: false } : voiceSupport();
++    const canSpeak = typeof window !== "undefined" && hasVoiceFor(bcp47);
++
++    useImperativeHandle(ref, () => ({ open: () => setOpen(true) }), []);
++    useEffect(() => {
++      if (open && messages.length === 0)
++        setMessages([{ from: "assistant", text: t("voice_greeting") }]);
++    }, [open, messages.length, t]);
++    useEffect(() => {
++      bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: "smooth" });
++    }, [messages, results, variantChoices]);
++    useEffect(
++      () => () => {
++        stopSpeaking();
++        recognition.current?.stop();
++      },
++      [],
++    );
++
++    const say = useCallback(
++      async (text: string) => {
++        session.current.last = text;
++        setMessages((previous) => [...previous, { from: "assistant", text }]);
++        if (support.tts) {
++          const spoken = await speak(text, bcp47);
++          setNotice(spoken ? null : t("voice_no_tts"));
++        }
++      },
++      [bcp47, support.tts, t],
++    );
++
++    const price = useCallback(
++      (minor: number | string, currency: string) => formatMoney(minor, currency, locale),
++      [locale],
++    );
++    const priceOf = (variant: ShopVariant, product: ShopProduct) =>
++      price(variant.price_minor ?? product.price_minor, product.currency);
++    const availableVariants = (product: ShopProduct) =>
++      product.variants.filter((v) => v.active && stockOf(v) > 0);
++
++    const askAdd = useCallback(async () => {
++      const { product, variant, quantity } = session.current;
++      if (!product || !variant) return;
++      session.current.stage = "confirm_add";
++      setVariantChoices([]);
++      await say(
++        copy.askAdd(
++          `${product.title}${variant.title && availableVariants(product).length > 1 ? ` (${variant.title})` : ""}`,
++          priceOf(variant, product),
++          quantity,
++        ),
++      );
++    }, [copy, say]); // eslint-disable-line react-hooks/exhaustive-deps
++
++    const selectProduct = useCallback(
++      async (index: number) => {
++        const product = session.current.results[index - 1];
++        if (!product) {
++          await say(copy.pickProduct);
++          return;
++        }
++        const variants = availableVariants(product);
++        session.current.product = product;
++        session.current.variants = variants;
++        session.current.quantity = 1;
++        if (variants.length === 0) {
++          session.current.stage = "idle";
++          await say(copy.outOfStock);
++          return;
++        }
++        if (variants.length === 1) {
++          session.current.variant = variants[0] ?? null;
++          await askAdd();
++          return;
++        }
++        session.current.variant = null;
++        session.current.stage = "pick_variant";
++        setVariantChoices(variants);
++        const lines = variants
++          .slice(0, 5)
++          .map((v, i) => copy.item(i + 1, v.title || copy.unit, priceOf(v, product)))
++          .join(" ");
++        await say(`${copy.options(product.title)} ${lines} ${copy.pickVariant}`);
++      },
++      [askAdd, copy, say],
++    );
++
++    const selectVariant = useCallback(
++      async (index: number) => {
++        const variant = session.current.variants[index - 1];
++        if (!variant) {
++          await say(copy.pickVariant);
++          return;
++        }
++        session.current.variant = variant;
++        await askAdd();
++      },
++      [askAdd, copy, say],
++    );
++
++    const commitAdd = useCallback(async () => {
++      const { product, variant, quantity } = session.current;
++      if (!product || !variant) {
++        await say(copy.chooseFirst);
++        return;
++      }
++      const stock = stockOf(variant);
++      const qty = Math.min(quantity, stock);
++      try {
++        await addToCart(variant.id, qty, product.currency);
++        const fresh = await shopApi.cart();
++        const count = fresh.items.reduce((sum, item) => sum + item.quantity, 0);
++        session.current.stage = "idle";
++        setVariantChoices([]);
++        await say(
++          copy.added(count, price(fresh.subtotalMinor, fresh.currency ?? product.currency)),
++        );
++      } catch {
++        await say(copy.error);
++      }
++    }, [addToCart, copy, price, say]);
++
++    const readCart = useCallback(async () => {
++      const fresh = await shopApi.cart();
++      if (fresh.items.length === 0) {
++        await say(copy.cartEmpty);
++        return;
++      }
++      const lines = fresh.items.map((item) => `${item.quantity} ${item.productTitle}`).join(", ");
++      void navigate({ to: "/shop/cart" });
++      await say(copy.cartRead(lines, price(fresh.subtotalMinor, fresh.currency ?? "XOF")));
++    }, [copy, navigate, price, say]);
++
++    const track = useCallback(async () => {
++      const number = lastOrder();
++      if (!number) {
++        await say(copy.noOrder);
++        return;
++      }
++      try {
++        const order = await shopApi.order(number);
++        void navigate({ to: "/shop/orders/$orderNumber", params: { orderNumber: number } });
++        const shipment = order.seller_orders.map((so) => one(so.shipment)).find(Boolean) ?? null;
++        const latest = shipment?.events
++          ?.slice()
++          .sort((a, b) => +new Date(b.event_at) - +new Date(a.event_at))[0];
++        await say(
++          `${copy.orderStatus(order.order_number, statusLabel(order.status, lang))}${latest ? ` ${copy.lastEvent(latest.event_label)}` : ""}`,
++        );
++      } catch {
++        await say(copy.noOrder);
++      }
++    }, [copy, lang, navigate, say]);
++
++    const matchByName = (text: string, names: Array<string | null | undefined>): number => {
++      const spoken = normalize(text);
++      const index = names.findIndex(
++        (name) => name && (spoken.includes(normalize(name)) || normalize(name).includes(spoken)),
++      );
++      return index >= 0 ? index + 1 : 0;
++    };
++
++    const handleText = useCallback(
++      async (raw: string) => {
++        const text = raw.trim();
++        if (!text) return;
++        setMessages((previous) => [...previous, { from: "user", text }]);
++        setBusy(true);
++        try {
++          const s = session.current;
++          if (s.stage === "pick_variant") {
++            const byName = matchByName(
++              text,
++              s.variants.map((v) => v.title),
++            );
++            if (byName) {
++              await selectVariant(byName);
++              return;
++            }
++          }
++          const intent = parseIntent(text, lang);
++          switch (intent.type) {
++            case "search": {
++              const { items } = await shopApi.products({ q: intent.query, limit: 5 });
++              s.results = items;
++              s.product = null;
++              s.variant = null;
++              s.stage = "idle";
++              setResults(items);
++              setVariantChoices([]);
++              if (items.length === 0) {
++                await say(copy.none(intent.query));
++                break;
++              }
++              const spoken = items
++                .slice(0, 3)
++                .map((p, i) =>
++                  copy.item(
++                    i + 1,
++                    p.title,
++                    price(
++                      Math.min(
++                        ...p.variants.filter((v) => v.active).map((v) => Number(v.price_minor)),
++                      ),
++                      p.currency,
++                    ),
++                  ),
++                )
++                .join(" ");
++              await say(`${copy.found(items.length)} ${spoken} ${copy.pickProduct}`);
++              break;
++            }
++            case "select":
++              if (s.stage === "pick_variant") await selectVariant(intent.index);
++              else await selectProduct(intent.index);
++              break;
++            case "quantity": {
++              if (!s.variant) {
++                await say(copy.chooseFirst);
++                break;
++              }
++              const stock = stockOf(s.variant);
++              s.quantity = Math.max(1, Math.min(intent.quantity, stock));
++              if (intent.quantity > stock) await say(copy.stockLimit(stock));
++              await say(copy.qtySet(s.quantity));
++              await askAdd();
++              break;
++            }
++            case "add":
++              if (intent.quantity && s.variant)
++                s.quantity = Math.max(1, Math.min(intent.quantity, stockOf(s.variant)));
++              if (s.product && s.variant) await commitAdd();
++              else if (s.product && s.stage === "pick_variant") await say(copy.pickVariant);
++              else if (s.results.length === 1) await selectProduct(1);
++              else await say(copy.chooseFirst);
++              break;
++            case "confirm":
++              if (s.stage === "confirm_add") {
++                await commitAdd();
++                break;
++              }
++              {
++                const detail = { handled: false };
++                window.dispatchEvent(new CustomEvent("shop:voice-confirm", { detail }));
++                await say(detail.handled ? copy.confirmed : copy.nothingToConfirm);
++              }
++              break;
++            case "cancel":
++              s.stage = "idle";
++              setVariantChoices([]);
++              await say(copy.cancelled);
++              break;
++            case "cart":
++              await readCart();
++              break;
++            case "checkout":
++              if (cart.items.length === 0) {
++                await say(copy.cartEmpty);
++                break;
++              }
++              void navigate({ to: "/shop/checkout" });
++              await say(copy.checkoutOpen);
++              break;
++            case "track":
++              await track();
++              break;
++            case "repeat":
++              await say(s.last || copy.help);
++              break;
++            case "help":
++              await say(copy.help);
++              break;
++            default:
++              await say(copy.unknown);
++          }
++        } catch {
++          await say(copy.error);
++        } finally {
++          setBusy(false);
++        }
++      },
++      [
++        askAdd,
++        cart.items.length,
++        commitAdd,
++        copy,
++        lang,
++        navigate,
++        price,
++        readCart,
++        say,
++        selectProduct,
++        selectVariant,
++        track,
++      ],
++    );
++
++    const toggleMic = () => {
++      setNotice(null);
++      if (listening) {
++        recognition.current?.stop();
++        return;
++      }
++      stopSpeaking();
++      setInterim("");
++      setListening(true);
++      recognition.current = listenOnce(bcp47, {
++        onInterim: setInterim,
++        onFinal: (text) => {
++          setInterim("");
++          void handleText(text);
++        },
++        onError: (code) => {
++          setListening(false);
++          if (code === "not-allowed" || code === "service-not-allowed")
++            setNotice(t("voice_denied"));
++          else if (code === "no-speech") void say(copy.noMic);
++        },
++        onEnd: () => {
++          setListening(false);
++          setInterim("");
++        },
++      });
++      if (!recognition.current) setListening(false);
++    };
++
++    const quick = (type: "search" | "cart" | "checkout" | "repeat" | "track") => {
++      if (type === "search") {
++        setShowTyped(true);
++        return;
++      }
++      void handleText(
++        type === "cart"
++          ? lang === "fr"
++            ? "mon panier"
++            : "my cart"
++          : type === "checkout"
++            ? lang === "fr"
++              ? "commander"
++              : "checkout"
++            : type === "repeat"
++              ? lang === "fr"
++                ? "répète"
++                : "repeat"
++              : lang === "fr"
++                ? "ma commande"
++                : "my order",
++      );
++    };
++
++    if (!open) return null;
++    const micDisabled = !support.stt || !supportedLanguage;
++
++    return (
++      <div
++        className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
++        role="dialog"
++        aria-modal="true"
++        aria-label={t("voice_title")}
++      >
++        <button
++          type="button"
++          className="absolute inset-0 bg-black/50"
++          aria-label="Close"
++          onClick={() => {
++            stopSpeaking();
++            recognition.current?.stop();
++            setOpen(false);
++          }}
++        />
++        <div
++          className="relative flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] bg-[var(--ivory)] shadow-2xl sm:rounded-[28px]"
++          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
++        >
++          <div
++            className="flex items-center justify-between px-5 py-4 text-white"
++            style={{ background: "linear-gradient(160deg,#0b1220,#151e35)" }}
++          >
++            <div className="flex items-center gap-3">
++              <span className="eg-mic h-10 w-10">
++                <Mic className="h-5 w-5" aria-hidden />
++              </span>
++              <div>
++                <p className="eg-display text-lg font-bold leading-none">ElooGo Voice</p>
++                <p className="text-xs text-white/60">{t("voice_title")}</p>
++              </div>
++            </div>
++            <button
++              type="button"
++              onClick={() => {
++                stopSpeaking();
++                recognition.current?.stop();
++                setOpen(false);
++              }}
++              className="grid h-11 w-11 place-items-center rounded-full bg-white/10"
++              aria-label="Close"
++            >
++              <X className="h-5 w-5" aria-hidden />
++            </button>
++          </div>
++
++          <div
++            ref={bodyRef}
++            className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
++            aria-live="polite"
++          >
++            {!supportedLanguage ? (
++              <div
++                className="rounded-2xl border p-4 text-sm"
++                style={{ borderColor: "var(--gold)", background: "var(--gold-soft)" }}
++              >
++                <p className="font-bold">{t("lang_pending_title")}</p>
++                <p className="mt-1">{t("lang_pending_text")}</p>
++              </div>
++            ) : null}
++            {supportedLanguage && !support.stt ? (
++              <p className="rounded-2xl border p-3 text-sm" style={{ borderColor: "var(--line)" }}>
++                {t("voice_unsupported")}
++              </p>
++            ) : null}
++            {supportedLanguage && support.stt && !canSpeak && support.tts ? (
++              <p className="rounded-2xl border p-3 text-sm" style={{ borderColor: "var(--line)" }}>
++                {t("voice_no_tts")}
++              </p>
++            ) : null}
++            {notice ? (
++              <p className="rounded-2xl border p-3 text-sm" style={{ borderColor: "var(--line)" }}>
++                {notice}
++              </p>
++            ) : null}
++            {messages.map((message, i) => (
++              <div
++                key={i}
++                className={message.from === "user" ? "flex justify-end" : "flex justify-start"}
++              >
++                <p
++                  className="max-w-[88%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed"
++                  style={
++                    message.from === "user"
++                      ? { background: "var(--ink)", color: "#fff" }
++                      : { background: "#fff", border: "1px solid var(--line)" }
++                  }
++                >
++                  {message.text}
++                </p>
++              </div>
++            ))}
++            {listening || interim ? (
++              <div className="flex items-center gap-3 px-2">
++                <div className="eg-bars" aria-hidden>
++                  <i />
++                  <i />
++                  <i />
++                  <i />
++                  <i />
++                </div>
++                <span className="text-sm" style={{ color: "var(--muted)" }}>
++                  {interim || t("voice_listening")}
++                </span>
++              </div>
++            ) : null}
++            {busy ? (
++              <div
++                className="flex items-center gap-2 px-2 text-sm"
++                style={{ color: "var(--muted)" }}
++              >
++                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
++                {t("voice_thinking")}
++              </div>
++            ) : null}
++
++            {variantChoices.length > 0 ? (
++              <div className="grid gap-2">
++                {variantChoices.slice(0, 6).map((variant, i) => (
++                  <button
++                    key={variant.id}
++                    type="button"
++                    onClick={() => void handleText(String(i + 1))}
++                    className="flex min-h-14 items-center gap-3 rounded-2xl border bg-white px-4 text-left"
++                    style={{ borderColor: "var(--line)" }}
++                  >
++                    <span
++                      className="grid h-9 w-9 place-items-center rounded-full text-base font-extrabold"
++                      style={{ background: "var(--gold-soft)" }}
++                    >
++                      {i + 1}
++                    </span>
++                    <span className="flex-1 font-bold">{variant.title || copy.unit}</span>
++                    <span className="font-extrabold">
++                      {session.current.product ? priceOf(variant, session.current.product) : ""}
++                    </span>
++                  </button>
++                ))}
++              </div>
++            ) : results.length > 0 ? (
++              <div className="grid gap-2">
++                {results.map((product, i) => {
++                  const image = productImages(product)[0];
++                  const lowest = Math.min(
++                    ...product.variants.filter((v) => v.active).map((v) => Number(v.price_minor)),
++                  );
++                  return (
++                    <button
++                      key={product.id}
++                      type="button"
++                      onClick={() => void handleText(String(i + 1))}
++                      className="flex items-center gap-3 rounded-2xl border bg-white p-2 pr-4 text-left"
++                      style={{ borderColor: "var(--line)" }}
++                    >
++                      <span
++                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-base font-extrabold"
++                        style={{ background: "var(--gold-soft)" }}
++                      >
++                        {i + 1}
++                      </span>
++                      <span className="eg-img h-20 w-20 shrink-0 overflow-hidden rounded-xl">
++                        {image?.url ? (
++                          <img src={image.url} alt="" className="h-full w-full object-cover" />
++                        ) : null}
++                      </span>
++                      <span className="min-w-0 flex-1">
++                        <span className="line-clamp-2 block text-sm font-bold">
++                          {product.title}
++                        </span>
++                        <span className="block text-base font-extrabold">
++                          {price(lowest, product.currency)}
++                        </span>
++                      </span>
++                    </button>
++                  );
++                })}
++              </div>
++            ) : null}
++          </div>
++
++          <div className="border-t bg-white px-4 pb-4 pt-3" style={{ borderColor: "var(--line)" }}>
++            {showTyped ? (
++              <form
++                className="mb-3 flex gap-2"
++                onSubmit={(e) => {
++                  e.preventDefault();
++                  const v = typed;
++                  setTyped("");
++                  void handleText(v);
++                }}
++              >
++                <input
++                  value={typed}
++                  onChange={(e) => setTyped(e.target.value)}
++                  className="eg-input"
++                  placeholder={t("voice_try")}
++                  aria-label={t("voice_type")}
++                />
++                <button type="submit" className="eg-ink-btn rounded-2xl px-5">
++                  {t("voice_send")}
++                </button>
++              </form>
++            ) : null}
++            <div className="grid grid-cols-4 gap-2 text-[11px] font-bold">
++              {(
++                [
++                  ["search", Search, t("act_search")],
++                  ["cart", ShoppingBag, t("act_cart")],
++                  ["checkout", Wallet, t("act_checkout")],
++                  ["track", Package, t("act_track")],
++                ] as const
++              ).map(([type, Icon, label]) => (
++                <button
++                  key={type}
++                  type="button"
++                  onClick={() => quick(type)}
++                  className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border"
++                  style={{ borderColor: "var(--line)" }}
++                >
++                  <Icon className="h-6 w-6" aria-hidden />
++                  {label}
++                </button>
++              ))}
++            </div>
++            <div className="mt-3 flex items-center gap-3">
++              <button
++                type="button"
++                onClick={() => quick("repeat")}
++                className="grid h-14 w-14 place-items-center rounded-full border"
++                style={{ borderColor: "var(--line)" }}
++                aria-label={t("act_repeat")}
++              >
++                <RotateCcw className="h-5 w-5" aria-hidden />
++              </button>
++              <button
++                type="button"
++                onClick={toggleMic}
++                disabled={micDisabled}
++                className="eg-mic mx-auto h-20 w-20 disabled:opacity-40"
++                data-live={listening}
++                aria-pressed={listening}
++                aria-label={t("voice_tap")}
++              >
++                <Mic className="h-9 w-9" aria-hidden />
++              </button>
++              <button
++                type="button"
++                onClick={() => void say(session.current.last || copy.help)}
++                className="grid h-14 w-14 place-items-center rounded-full border"
++                style={{ borderColor: "var(--line)" }}
++                aria-label={t("listen")}
++              >
++                <Volume2 className="h-5 w-5" aria-hidden />
++              </button>
++            </div>
++            <p className="mt-2 text-center text-xs" style={{ color: "var(--muted)" }}>
++              {listening ? t("voice_listening") : t("voice_tap")}
++            </p>
++          </div>
++        </div>
++      </div>
++    );
++  },
++);
+diff --git a/src/modules/shop/api.ts b/src/modules/shop/api.ts
+new file mode 100644
+index 0000000..b7520f8
+--- /dev/null
++++ b/src/modules/shop/api.ts
+@@ -0,0 +1,329 @@
++import { supabase } from "@/integrations/supabase/client";
++import { marketplaceGuestToken } from "@/modules/marketplace/guest";
++
++export type ShopMedia = {
++  id: string;
++  object_key: string;
++  media_type: string;
++  alt_text: string | null;
++  sort_order: number | null;
++  url: string | null;
++};
++export type ShopVariant = {
++  id: string;
++  sku: string | null;
++  title: string | null;
++  price_minor: number | string;
++  active: boolean;
++  inventory:
++    | { quantity_available: number; quantity_reserved: number }
++    | Array<{ quantity_available: number; quantity_reserved: number }>
++    | null;
++};
++export type ShopStore = {
++  id: string;
++  slug: string;
++  name: string;
++  description?: string | null;
++  country_code: string;
++};
++export type ShopProduct = {
++  id: string;
++  slug: string;
++  title: string;
++  short_description: string | null;
++  description: string | null;
++  brand: string | null;
++  currency: string;
++  price_minor: number | string;
++  compare_at_price_minor: number | string | null;
++  condition: string | null;
++  category_id: string | null;
++  media: ShopMedia[];
++  variants: ShopVariant[];
++  store: ShopStore;
++};
++export type ShopCategory = {
++  id: string;
++  parent_id: string | null;
++  slug: string;
++  name_en: string | null;
++  name_fr: string | null;
++  sort_order: number | null;
++  image_url: string | null;
++};
++export type CartLine = {
++  id: string;
++  variantId: string;
++  quantity: number;
++  productId: string | null;
++  productSlug: string | null;
++  productTitle: string;
++  imageUrl: string | null;
++  variantTitle: string | null;
++  storeName: string | null;
++  unitPriceMinor: string;
++  lineTotalMinor: string;
++  currency: string;
++  available: boolean;
++  stockAvailable: number;
++};
++export type CartState = { items: CartLine[]; subtotalMinor: string; currency: string | null };
++
++export class ShopApiError extends Error {
++  constructor(
++    public code: string,
++    public status: number,
++  ) {
++    super(code);
++  }
++}
++
++async function identityHeaders(): Promise<Record<string, string>> {
++  try {
++    const { data } = await supabase.auth.getSession();
++    const token = data.session?.access_token;
++    if (token) return { Authorization: `Bearer ${token}` };
++  } catch {
++    // Fall back to the guest identity when the auth client is unavailable.
++  }
++  return { "x-marketplace-guest-token": marketplaceGuestToken() };
++}
++
++async function call<T>(path: string, init: RequestInit = {}, withIdentity = false): Promise<T> {
++  const headers = new Headers(init.headers);
++  headers.set("Accept", "application/json");
++  if (init.body) headers.set("Content-Type", "application/json");
++  if (withIdentity)
++    for (const [key, value] of Object.entries(await identityHeaders())) headers.set(key, value);
++  const response = await fetch(path, { ...init, headers });
++  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
++  if (!response.ok)
++    throw new ShopApiError(
++      typeof payload["error"] === "string" ? (payload["error"] as string) : "REQUEST_FAILED",
++      response.status,
++    );
++  return payload as T;
++}
++
++export function stockOf(variant: ShopVariant): number {
++  const inv = Array.isArray(variant.inventory) ? variant.inventory[0] : variant.inventory;
++  return Math.max(0, Number(inv?.quantity_available ?? 0) - Number(inv?.quantity_reserved ?? 0));
++}
++export function productImages(product: Pick<ShopProduct, "media">): ShopMedia[] {
++  return (product.media ?? [])
++    .filter((m) => m.media_type === "image" && m.url)
++    .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0));
++}
++export function lowestPrice(product: ShopProduct): number {
++  const prices = product.variants.filter((v) => v.active).map((v) => Number(v.price_minor));
++  return prices.length ? Math.min(...prices) : Number(product.price_minor);
++}
++
++export const shopApi = {
++  products: (
++    params: {
++      q?: string;
++      category?: string;
++      country?: string;
++      limit?: number;
++      offset?: number;
++    } = {},
++  ) => {
++    const search = new URLSearchParams();
++    if (params.q) search.set("q", params.q);
++    if (params.category) search.set("category", params.category);
++    if (params.country) search.set("country", params.country);
++    search.set("limit", String(params.limit ?? 24));
++    search.set("offset", String(params.offset ?? 0));
++    return call<{ items: ShopProduct[]; total: number; limit: number; offset: number }>(
++      `/api/marketplace/products?${search}`,
++    );
++  },
++  product: (id: string) =>
++    call<{ product: ShopProduct }>(`/api/marketplace/products/${encodeURIComponent(id)}`).then(
++      (r) => r.product,
++    ),
++  categories: () =>
++    call<{ items: ShopCategory[] }>("/api/marketplace/categories").then((r) => r.items),
++  store: (slug: string) =>
++    call<{ store: ShopStore & { seller?: { display_name?: string } }; products: ShopProduct[] }>(
++      `/api/marketplace/stores/${encodeURIComponent(slug)}`,
++    ),
++  cart: () =>
++    call<{ items: CartLine[]; subtotalMinor: string; currency: string | null }>(
++      "/api/marketplace/cart",
++      {},
++      true,
++    ).catch((error) => {
++      if (error instanceof ShopApiError && error.status === 401)
++        return { items: [], subtotalMinor: "0", currency: null };
++      throw error;
++    }),
++  setCartItem: (variantId: string, quantity: number, currency: string) =>
++    call<{ cartId: string }>(
++      "/api/marketplace/cart/items",
++      { method: "PUT", body: JSON.stringify({ variantId, quantity, currency }) },
++      true,
++    ),
++  removeCartItem: (itemId: string) =>
++    call<{ removed: boolean }>(
++      `/api/marketplace/cart/items/${encodeURIComponent(itemId)}`,
++      { method: "DELETE" },
++      true,
++    ),
++  checkout: (body: unknown) =>
++    call<{ order: CheckoutResult }>(
++      "/api/marketplace/checkout",
++      { method: "POST", body: JSON.stringify(body) },
++      true,
++    ).then((r) => r.order),
++  order: (orderNumber: string) =>
++    call<{ order: ShopOrder }>(
++      `/api/marketplace/orders/${encodeURIComponent(orderNumber)}`,
++      {},
++      true,
++    ).then((r) => r.order),
++  retryPayment: (orderNumber: string) =>
++    call<{ order_number: string; status: string; checkout_url: string | null }>(
++      `/api/marketplace/orders/${encodeURIComponent(orderNumber)}/payment`,
++      { method: "POST" },
++      true,
++    ),
++  addressSuggestions: (q: string, country: string) =>
++    call<{ suggestions: AddressSuggestion[] }>(
++      `/api/marketplace/address-suggestions?q=${encodeURIComponent(q)}&country=${country}`,
++    ).then((r) => r.suggestions),
++};
++
++export type AddressSuggestion = {
++  label: string;
++  line1: string;
++  city: string;
++  region: string;
++  postalCode: string;
++  countryCode: string;
++  latitude: number;
++  longitude: number;
++};
++export type CheckoutResult = {
++  order_id: string;
++  order_number: string;
++  status: string;
++  grand_total_minor: number | string;
++  currency: string;
++  payment_provider: string;
++  checkout_url: string | null;
++  payment_error?: string;
++};
++export type ShopOrder = {
++  id: string;
++  order_number: string;
++  buyer_email: string;
++  currency: string;
++  subtotal_minor: number | string;
++  shipping_total_minor: number | string;
++  grand_total_minor: number | string;
++  status: string;
++  placed_at: string | null;
++  shipping_address: Record<string, unknown> | null;
++  receipt:
++    | Array<{ receipt_number: string; issued_at: string }>
++    | { receipt_number: string; issued_at: string }
++    | null;
++  seller_orders: Array<{
++    id: string;
++    status: string;
++    store: { name: string } | Array<{ name: string }> | null;
++    items: Array<{
++      id: string;
++      product_title_snapshot: string;
++      quantity: number;
++      unit_price_minor: number | string;
++      line_total_minor: number | string;
++    }>;
++    shipment: ShopShipment | ShopShipment[] | null;
++  }>;
++};
++export type ShopShipment = {
++  id: string;
++  status: string;
++  carrier_code: string | null;
++  tracking_number: string | null;
++  tracking_url: string | null;
++  events: Array<{
++    event_code: string;
++    event_label: string;
++    event_at: string;
++    location: string | null;
++  }>;
++};
++export const one = <T>(value: T | T[] | null | undefined): T | null =>
++  Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
++
++const MESSAGES: Record<string, { fr: string; en: string }> = {
++  MARKETPLACE_INSUFFICIENT_STOCK: {
++    fr: "Stock insuffisant pour cette quantité.",
++    en: "Not enough stock for this quantity.",
++  },
++  MARKETPLACE_PRODUCT_UNAVAILABLE: {
++    fr: "Ce produit n’est plus disponible.",
++    en: "This product is no longer available.",
++  },
++  MARKETPLACE_CART_CURRENCY_MISMATCH: {
++    fr: "Votre panier contient une autre devise.",
++    en: "Your cart uses a different currency.",
++  },
++  MARKETPLACE_CART_EMPTY: { fr: "Votre panier est vide.", en: "Your cart is empty." },
++  MARKETPLACE_CHECKOUT_COUNTRY_CLOSED: {
++    fr: "Les commandes ne sont pas encore ouvertes dans ce pays.",
++    en: "Orders are not open in this country yet.",
++  },
++  MARKETPLACE_PAYMENT_PROVIDER_NOT_CONFIGURED: {
++    fr: "Le paiement en ligne est momentanément indisponible. Réessayez plus tard.",
++    en: "Online payment is temporarily unavailable. Please try again later.",
++  },
++  MARKETPLACE_PHONE_INVALID: {
++    fr: "Ce numéro de téléphone ne correspond pas au pays choisi.",
++    en: "This phone number does not match the selected country.",
++  },
++  MARKETPLACE_SHIPPING_RATE_MISSING: {
++    fr: "La livraison n’est pas encore disponible pour cette adresse.",
++    en: "Delivery is not available for this address yet.",
++  },
++  MARKETPLACE_SHIPPING_ORIGIN_MISSING: {
++    fr: "Le vendeur n’a pas encore configuré sa livraison.",
++    en: "The seller has not configured delivery yet.",
++  },
++  MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE: {
++    fr: "Impossible de calculer la livraison pour cette adresse.",
++    en: "Delivery could not be calculated for this address.",
++  },
++  MARKETPLACE_SHIPPING_DESTINATION_INVALID: {
++    fr: "Adresse de livraison invalide.",
++    en: "Invalid delivery address.",
++  },
++  MARKETPLACE_BUYER_EMAIL_MISMATCH: {
++    fr: "L’e-mail doit correspondre à votre compte.",
++    en: "The email must match your account.",
++  },
++  MARKETPLACE_COMMISSION_NOT_CONFIGURED: {
++    fr: "Cette boutique n’est pas encore prête à vendre.",
++    en: "This store is not ready to sell yet.",
++  },
++  MARKETPLACE_COLLECTION_MODE_NOT_READY: {
++    fr: "Cette boutique n’est pas encore prête à encaisser.",
++    en: "This store is not ready to take payments yet.",
++  },
++};
++export function describeError(error: unknown, lang: "fr" | "en"): string {
++  const code =
++    error instanceof ShopApiError ? error.code : error instanceof Error ? error.message : "";
++  const entry =
++    MESSAGES[code] ??
++    Object.entries(MESSAGES).find(([key]) => code.includes(key.replace("MARKETPLACE_", "")))?.[1];
++  if (entry) return entry[lang];
++  return lang === "fr"
++    ? "Une erreur est survenue. Réessayez dans un instant."
++    : "Something went wrong. Please try again shortly.";
++}
+diff --git a/src/modules/shop/format.ts b/src/modules/shop/format.ts
+new file mode 100644
+index 0000000..a2fbc4c
+--- /dev/null
++++ b/src/modules/shop/format.ts
+@@ -0,0 +1,40 @@
++/** Money and media helpers for the ElooGo Marketplace storefront. */
++export function formatMoney(
++  minor: string | number | bigint,
++  currency: string,
++  locale = "fr-FR",
++): string {
++  const iso = /^[A-Z]{3}$/.test(currency) ? currency : "XOF";
++  const digits =
++    new Intl.NumberFormat(locale, { style: "currency", currency: iso }).resolvedOptions()
++      .maximumFractionDigits ?? 0;
++  const amount = Number(minor) / 10 ** digits;
++  return new Intl.NumberFormat(locale, {
++    style: "currency",
++    currency: iso,
++    minimumFractionDigits: digits,
++    maximumFractionDigits: digits,
++  }).format(Number.isFinite(amount) ? amount : 0);
++}
++
++export const SHOP_COUNTRIES = [
++  { code: "BJ", fr: "Bénin", en: "Benin" },
++  { code: "TG", fr: "Togo", en: "Togo" },
++  { code: "CI", fr: "Côte d’Ivoire", en: "Côte d’Ivoire" },
++  { code: "SN", fr: "Sénégal", en: "Senegal" },
++  { code: "BF", fr: "Burkina Faso", en: "Burkina Faso" },
++  { code: "ML", fr: "Mali", en: "Mali" },
++  { code: "NE", fr: "Niger", en: "Niger" },
++] as const;
++export type ShopCountryCode = (typeof SHOP_COUNTRIES)[number]["code"];
++
++export function initials(name: string): string {
++  return (
++    name
++      .split(/\s+/)
++      .filter(Boolean)
++      .slice(0, 2)
++      .map((part) => part[0]?.toUpperCase() ?? "")
++      .join("") || "E"
++  );
++}
+diff --git a/src/modules/shop/intent.test.ts b/src/modules/shop/intent.test.ts
+new file mode 100644
+index 0000000..44613fc
+--- /dev/null
++++ b/src/modules/shop/intent.test.ts
+@@ -0,0 +1,44 @@
++import { describe, expect, it } from "vitest";
++import { parseIntent } from "./intent";
++
++describe("parseIntent (fr)", () => {
++  it("extracts a product search from a natural request", () => {
++    expect(parseIntent("Je veux acheter une paire de chaussures noires pour homme", "fr")).toEqual({
++      type: "search",
++      query: "chaussures noires pour homme",
++    });
++    expect(parseIntent("cherche des casseroles", "fr")).toEqual({
++      type: "search",
++      query: "casseroles",
++    });
++  });
++  it("understands ordinal selection", () => {
++    expect(parseIntent("Je veux le deuxième modèle", "fr")).toEqual({ type: "select", index: 2 });
++    expect(parseIntent("le premier", "fr")).toEqual({ type: "select", index: 1 });
++    expect(parseIntent("numéro 3", "fr")).toEqual({ type: "select", index: 3 });
++  });
++  it("detects cart, checkout, confirmation and cancellation", () => {
++    expect(parseIntent("ajoute au panier", "fr")).toEqual({ type: "add" });
++    expect(parseIntent("ajoute 3", "fr")).toEqual({ type: "add", quantity: 3 });
++    expect(parseIntent("voir mon panier", "fr")).toEqual({ type: "cart" });
++    expect(parseIntent("je veux commander", "fr")).toEqual({ type: "checkout" });
++    expect(parseIntent("oui je confirme", "fr")).toEqual({ type: "confirm" });
++    expect(parseIntent("non annule", "fr")).toEqual({ type: "cancel" });
++    expect(parseIntent("quantité trois", "fr")).toEqual({ type: "quantity", quantity: 3 });
++    expect(parseIntent("où est mon colis", "fr")).toEqual({ type: "track" });
++  });
++});
++
++describe("parseIntent (en)", () => {
++  it("handles English commerce phrases", () => {
++    expect(parseIntent("I want black shoes for men", "en")).toEqual({
++      type: "search",
++      query: "black shoes for men",
++    });
++    expect(parseIntent("the second one", "en")).toEqual({ type: "select", index: 2 });
++    expect(parseIntent("add to cart", "en")).toEqual({ type: "add" });
++    expect(parseIntent("show my cart", "en")).toEqual({ type: "cart" });
++    expect(parseIntent("yes confirm", "en")).toEqual({ type: "confirm" });
++    expect(parseIntent("where is my order", "en")).toEqual({ type: "track" });
++  });
++});
+diff --git a/src/modules/shop/intent.ts b/src/modules/shop/intent.ts
+new file mode 100644
+index 0000000..94c0f6a
+--- /dev/null
++++ b/src/modules/shop/intent.ts
+@@ -0,0 +1,149 @@
++/**
++ * Rule-based commerce intent parser for French and English utterances.
++ * This is deliberately simple and deterministic: it is not a language model, and it is only
++ * used for languages whose speech recognition has been validated (French and English).
++ */
++import type { ShopLang } from "./languages";
++
++export type Intent =
++  | { type: "search"; query: string }
++  | { type: "select"; index: number }
++  | { type: "add"; quantity?: number }
++  | { type: "quantity"; quantity: number }
++  | { type: "cart" }
++  | { type: "checkout" }
++  | { type: "confirm" }
++  | { type: "cancel" }
++  | { type: "repeat" }
++  | { type: "track" }
++  | { type: "help" }
++  | { type: "unknown" };
++
++const NUMBER_WORDS: Record<string, number> = {
++  un: 1,
++  une: 1,
++  premier: 1,
++  première: 1,
++  premiere: 1,
++  one: 1,
++  first: 1,
++  deux: 2,
++  deuxième: 2,
++  deuxieme: 2,
++  second: 2,
++  seconde: 2,
++  two: 2,
++  trois: 3,
++  troisième: 3,
++  troisieme: 3,
++  three: 3,
++  third: 3,
++  quatre: 4,
++  quatrième: 4,
++  quatrieme: 4,
++  four: 4,
++  fourth: 4,
++  cinq: 5,
++  cinquième: 5,
++  cinquieme: 5,
++  five: 5,
++  fifth: 5,
++  six: 6,
++  sixième: 6,
++  sixieme: 6,
++  sixth: 6,
++  sept: 7,
++  seven: 7,
++  huit: 8,
++  eight: 8,
++  neuf: 9,
++  nine: 9,
++  dix: 10,
++  ten: 10,
++};
++
++export function normalize(text: string): string {
++  return text
++    .toLowerCase()
++    .replace(/[’']/g, "'")
++    .replace(/[.,!?;:]/g, " ")
++    .replace(/\s+/g, " ")
++    .trim();
++}
++
++export function extractNumber(text: string): number | null {
++  const digit = /\b(\d{1,3})\b/.exec(text);
++  if (digit?.[1]) return Number(digit[1]);
++  for (const word of text.split(" ")) {
++    const value = NUMBER_WORDS[word];
++    if (value) return value;
++  }
++  return null;
++}
++
++const SEARCH_PREFIX =
++  /^(?:je (?:veux|voudrais|souhaite|cherche|recherche|dois acheter)(?: acheter| trouver| commander)?|cherche|recherche|trouve(?:-moi)?|montre(?:-moi)?|acheter|il me faut|i (?:want|would like|need|am looking for|'m looking for)(?: to buy| to find)?|search(?: for)?|find(?: me)?|show me|looking for|buy)\s+/;
++const ARTICLES =
++  /^(?:(?:une|un|des|du|de la|de l'|de|la|le|les|l'|paire de|paires de|a pair of|pair of|a|an|some|the|any)\s+)+/;
++
++export function parseIntent(raw: string, _lang: ShopLang): Intent {
++  const text = normalize(raw);
++  if (!text) return { type: "unknown" };
++
++  if (
++    /^(?:oui|ok|okay|d'accord|dac|je confirme|confirme|confirmer|c'est bon|yes|yeah|sure|confirm|i confirm)\b/.test(
++      text,
++    )
++  )
++    return { type: "confirm" };
++  if (/^(?:non|annule|annuler|stop|laisse tomber|no|cancel|never mind)\b/.test(text))
++    return { type: "cancel" };
++  if (
++    /\b(?:répète|repete|répéter|repeter|encore une fois|repeat|say that again|again)\b/.test(text)
++  )
++    return { type: "repeat" };
++  if (/\b(?:aide|aidez|help|que puis-je|what can i)\b/.test(text)) return { type: "help" };
++  if (
++    /\b(?:où est mon colis|ou est mon colis|où en est ma commande|ou en est ma commande|suivi|suivre|ma commande|mon colis|where is my|track|my order|my parcel)\b/.test(
++      text,
++    )
++  )
++    return { type: "track" };
++  if (
++    /\b(?:commander|passer (?:la |ma )?commande|payer|valider|checkout|check out|pay|place (?:the |my )?order|proceed)\b/.test(
++      text,
++    )
++  )
++    return { type: "checkout" };
++  if (
++    /\b(?:ajoute|ajouter|ajoutez|mets|mettre|prends|prendre|je prends|add|i'll take|i will take|put)\b/.test(
++      text,
++    )
++  ) {
++    const quantity = extractNumber(text);
++    return quantity ? { type: "add", quantity } : { type: "add" };
++  }
++  if (/\b(?:panier|cart|basket|bag)\b/.test(text)) return { type: "cart" };
++
++  const quantityMatch =
++    /\b(?:quantité|quantite|quantity|exemplaires?|j'en veux|mets-en|make it|change (?:it )?to)\s+(.+)$/.exec(
++      text,
++    );
++  if (quantityMatch?.[1]) {
++    const quantity = extractNumber(quantityMatch[1]);
++    if (quantity) return { type: "quantity", quantity };
++  }
++
++  const selectMatch =
++    /^(?:(?:je veux|je prends|je choisis|choisis|prends|le|la|l'|the|number|numéro|numero|option|modèle|modele|i want|i choose|choose|take)\s+)*(?:(?:le|la|the)\s+)?(?:numéro |numero |number |option )?(\d{1,2}|premier|première|premiere|deuxième|deuxieme|second|seconde|troisième|troisieme|quatrième|quatrieme|cinquième|cinquieme|sixième|sixieme|first|third|fourth|fifth|sixth|un|une|deux|trois|quatre|cinq|six|one|two|three|four|five)(?:\s+(?:modèle|modele|produit|option|one|model|product|please|s'il vous plaît))?$/.exec(
++      text,
++    );
++  if (selectMatch?.[1]) {
++    const index = extractNumber(selectMatch[1]);
++    if (index) return { type: "select", index };
++  }
++
++  const stripped = text.replace(SEARCH_PREFIX, "").replace(ARTICLES, "").trim();
++  if (stripped.length >= 2) return { type: "search", query: stripped };
++  return { type: "unknown" };
++}
+diff --git a/src/modules/shop/languages.ts b/src/modules/shop/languages.ts
+new file mode 100644
+index 0000000..9c9e276
+--- /dev/null
++++ b/src/modules/shop/languages.ts
+@@ -0,0 +1,371 @@
++/**
++ * Language registry. Interface translation, speech recognition (STT) and speech synthesis (TTS)
++ * are tracked separately: a language is only marked supported where it has actually been
++ * validated. Vernacular languages stay "pending" until native speakers have validated them.
++ */
++export type ShopLang = "fr" | "en";
++export type SupportLevel = "ready" | "pending";
++
++export type LanguageEntry = {
++  code: string;
++  label: string;
++  native: string;
++  bcp47: string;
++  ui: SupportLevel;
++  stt: SupportLevel;
++  tts: SupportLevel;
++};
++
++export const LANGUAGES: LanguageEntry[] = [
++  {
++    code: "fr",
++    label: "Français",
++    native: "Français",
++    bcp47: "fr-FR",
++    ui: "ready",
++    stt: "ready",
++    tts: "ready",
++  },
++  {
++    code: "en",
++    label: "English",
++    native: "English",
++    bcp47: "en-US",
++    ui: "ready",
++    stt: "ready",
++    tts: "ready",
++  },
++  {
++    code: "fon",
++    label: "Fongbé",
++    native: "Fɔ̀ngbè",
++    bcp47: "fon",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++  {
++    code: "yo",
++    label: "Yoruba",
++    native: "Yorùbá",
++    bcp47: "yo-NG",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++  {
++    code: "gej",
++    label: "Mina",
++    native: "Gẽ",
++    bcp47: "gej",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++  {
++    code: "gub",
++    label: "Goun",
++    native: "Gungbe",
++    bcp47: "guw",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++  {
++    code: "ajg",
++    label: "Aja",
++    native: "Ajagbe",
++    bcp47: "ajg",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++  {
++    code: "ee",
++    label: "Ewe",
++    native: "Eʋegbe",
++    bcp47: "ee",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++  {
++    code: "bba",
++    label: "Bariba",
++    native: "Baatonum",
++    bcp47: "bba",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++  {
++    code: "ddn",
++    label: "Dendi",
++    native: "Dendi",
++    bcp47: "ddn",
++    ui: "pending",
++    stt: "pending",
++    tts: "pending",
++  },
++];
++
++/** The language actually used for text and voice: vernacular languages fall back to French until validated. */
++export function effectiveLang(code: string): ShopLang {
++  return code === "en" ? "en" : "fr";
++}
++export function isFullySupported(code: string): boolean {
++  const entry = LANGUAGES.find((l) => l.code === code);
++  return !!entry && entry.ui === "ready" && entry.stt === "ready" && entry.tts === "ready";
++}
++
++const dict = {
++  fr: {
++    brand: "Marketplace",
++    search_placeholder: "Que cherchez-vous ?",
++    nav_home: "Accueil",
++    nav_cart: "Panier",
++    nav_orders: "Ma commande",
++    nav_sell: "Vendre sur ElooGo",
++    hero_kicker: "Commerce vocal · Afrique de l’Ouest",
++    hero_title: "Achetez avec la voix.\nLivré avec confiance.",
++    hero_sub:
++      "Des boutiques vérifiées, des prix clairs et un assistant qui vous guide à la voix, sans rien taper.",
++    hero_cta_voice: "Parler à ElooGo",
++    hero_cta_browse: "Voir les produits",
++    trust_verified: "Boutiques vérifiées",
++    trust_tracked: "Livraison suivie",
++    trust_pay: "Paiement sécurisé",
++    trust_voice: "Voix en français et anglais",
++    categories: "Catégories",
++    all: "Tout",
++    products: "Produits",
++    results: "résultats",
++    see_more: "Voir plus",
++    loading: "Chargement…",
++    empty_title: "Aucun produit pour le moment",
++    empty_text: "Essayez une autre recherche ou une autre catégorie.",
++    error_catalog: "Le catalogue est momentanément indisponible.",
++    retry: "Réessayer",
++    from: "à partir de",
++    out_of_stock: "Épuisé",
++    in_stock: "En stock",
++    only_left: "Plus que {n}",
++    add_to_cart: "Ajouter au panier",
++    added: "Ajouté au panier",
++    choose_variant: "Choisissez une option",
++    quantity: "Quantité",
++    listen: "Écouter",
++    listen_description: "Écouter la description",
++    stop: "Arrêter",
++    sold_by: "Vendu par",
++    visit_store: "Voir la boutique",
++    description: "Description",
++    condition: "État",
++    brand_label: "Marque",
++    cart_title: "Votre panier",
++    cart_empty: "Votre panier est vide",
++    cart_empty_text: "Ajoutez des produits pour commencer.",
++    subtotal: "Sous-total",
++    shipping: "Livraison",
++    total: "Total",
++    shipping_next: "Calculée à l’étape suivante selon votre adresse",
++    remove: "Retirer",
++    unavailable: "Indisponible",
++    checkout: "Commander",
++    continue_shopping: "Continuer mes achats",
++    checkout_title: "Finaliser ma commande",
++    step_delivery: "Livraison",
++    step_confirm: "Confirmation",
++    full_name: "Nom complet",
++    phone: "Téléphone",
++    email: "E-mail",
++    country: "Pays",
++    address: "Adresse",
++    address_hint: "Quartier, rue, repère…",
++    use_position: "Utiliser ma position",
++    position_ok: "Position enregistrée",
++    position_error: "Position indisponible",
++    suggestions: "Suggestions d’adresse",
++    dictate: "Dicter",
++    calc_continue: "Calculer la livraison et continuer",
++    calc_note: "Aucun paiement n’est demandé à cette étape.",
++    summary: "Récapitulatif",
++    confirm_pay: "Confirmer et payer",
++    confirm_note: "En confirmant, vous serez redirigé vers le paiement sécurisé FedaPay.",
++    say_confirm: "Vous pouvez aussi dire « je confirme la commande ».",
++    payment_secure: "Paiement sécurisé par FedaPay (Mobile Money et cartes)",
++    payment_retry:
++      "Le lien de paiement n’a pas pu être créé. Vous pouvez réessayer depuis la page de votre commande.",
++    order_title: "Commande",
++    order_status: "Statut",
++    order_not_found: "Commande introuvable sur cet appareil.",
++    order_needs_device:
++      "Pour des raisons de sécurité, une commande invitée n’est visible que depuis l’appareil qui l’a passée.",
++    pay_now: "Payer maintenant",
++    payment_pending: "Nous vérifions votre paiement…",
++    payment_confirmed: "Paiement confirmé. Merci !",
++    tracking: "Suivi de livraison",
++    no_events: "Aucun événement de livraison pour le moment.",
++    receipt: "Reçu",
++    store_title: "Boutique",
++    store_missing: "Boutique introuvable.",
++    voice_title: "Assistant vocal",
++    voice_tap: "Touchez et parlez",
++    voice_listening: "Je vous écoute…",
++    voice_thinking: "Un instant…",
++    voice_unsupported:
++      "Votre navigateur ne gère pas la reconnaissance vocale. Utilisez les grands boutons ci-dessous.",
++    voice_denied:
++      "Le micro est bloqué. Autorisez-le dans votre navigateur ou utilisez les boutons.",
++    voice_no_tts:
++      "La voix de lecture n’est pas disponible sur cet appareil : les réponses restent affichées.",
++    voice_greeting:
++      "Bonjour ! Dites par exemple : « Je veux des chaussures noires », ou touchez un bouton.",
++    voice_try: "Essayez : « je veux une paire de chaussures noires »",
++    voice_type: "Écrire à la place",
++    voice_send: "Envoyer",
++    act_search: "Chercher",
++    act_cart: "Mon panier",
++    act_checkout: "Commander",
++    act_repeat: "Répéter",
++    act_track: "Ma commande",
++    lang_pending_title: "Langue en cours de validation",
++    lang_pending_text:
++      "Cette langue n’est pas encore disponible pour l’interface ni pour la voix : des locuteurs natifs doivent d’abord valider les traductions. En attendant, ElooGo s’affiche en français avec des pictogrammes.",
++    footer_text: "ElooGo Marketplace — des boutiques vérifiées en Afrique de l’Ouest.",
++    footer_main: "Site ElooGo",
++    footer_support: "Assistance",
++    footer_privacy: "Confidentialité",
++    footer_terms: "Conditions",
++    skip: "Aller au contenu",
++  },
++  en: {
++    brand: "Marketplace",
++    search_placeholder: "What are you looking for?",
++    nav_home: "Home",
++    nav_cart: "Cart",
++    nav_orders: "My order",
++    nav_sell: "Sell on ElooGo",
++    hero_kicker: "Voice commerce · West Africa",
++    hero_title: "Shop with your voice.\nDelivered with trust.",
++    hero_sub:
++      "Verified stores, clear prices and an assistant that guides you by voice, no typing needed.",
++    hero_cta_voice: "Talk to ElooGo",
++    hero_cta_browse: "Browse products",
++    trust_verified: "Verified stores",
++    trust_tracked: "Tracked delivery",
++    trust_pay: "Secure payment",
++    trust_voice: "Voice in French and English",
++    categories: "Categories",
++    all: "All",
++    products: "Products",
++    results: "results",
++    see_more: "Show more",
++    loading: "Loading…",
++    empty_title: "No products yet",
++    empty_text: "Try another search or category.",
++    error_catalog: "The catalogue is temporarily unavailable.",
++    retry: "Try again",
++    from: "from",
++    out_of_stock: "Sold out",
++    in_stock: "In stock",
++    only_left: "Only {n} left",
++    add_to_cart: "Add to cart",
++    added: "Added to cart",
++    choose_variant: "Choose an option",
++    quantity: "Quantity",
++    listen: "Listen",
++    listen_description: "Listen to the description",
++    stop: "Stop",
++    sold_by: "Sold by",
++    visit_store: "Visit store",
++    description: "Description",
++    condition: "Condition",
++    brand_label: "Brand",
++    cart_title: "Your cart",
++    cart_empty: "Your cart is empty",
++    cart_empty_text: "Add products to get started.",
++    subtotal: "Subtotal",
++    shipping: "Delivery",
++    total: "Total",
++    shipping_next: "Calculated at the next step from your address",
++    remove: "Remove",
++    unavailable: "Unavailable",
++    checkout: "Checkout",
++    continue_shopping: "Continue shopping",
++    checkout_title: "Complete my order",
++    step_delivery: "Delivery",
++    step_confirm: "Confirmation",
++    full_name: "Full name",
++    phone: "Phone",
++    email: "Email",
++    country: "Country",
++    address: "Address",
++    address_hint: "Neighbourhood, street, landmark…",
++    use_position: "Use my location",
++    position_ok: "Location saved",
++    position_error: "Location unavailable",
++    suggestions: "Address suggestions",
++    dictate: "Dictate",
++    calc_continue: "Calculate delivery and continue",
++    calc_note: "No payment is requested at this step.",
++    summary: "Summary",
++    confirm_pay: "Confirm and pay",
++    confirm_note: "By confirming, you will be redirected to FedaPay’s secure payment.",
++    say_confirm: "You can also say “I confirm the order”.",
++    payment_secure: "Secure payment by FedaPay (Mobile Money and cards)",
++    payment_retry: "The payment link could not be created. You can retry from your order page.",
++    order_title: "Order",
++    order_status: "Status",
++    order_not_found: "Order not found on this device.",
++    order_needs_device:
++      "For security, a guest order is only visible from the device that placed it.",
++    pay_now: "Pay now",
++    payment_pending: "We are verifying your payment…",
++    payment_confirmed: "Payment confirmed. Thank you!",
++    tracking: "Delivery tracking",
++    no_events: "No delivery events yet.",
++    receipt: "Receipt",
++    store_title: "Store",
++    store_missing: "Store not found.",
++    voice_title: "Voice assistant",
++    voice_tap: "Tap and speak",
++    voice_listening: "I’m listening…",
++    voice_thinking: "One moment…",
++    voice_unsupported:
++      "Your browser does not support speech recognition. Use the large buttons below.",
++    voice_denied: "The microphone is blocked. Allow it in your browser or use the buttons.",
++    voice_no_tts: "Voice playback is not available on this device: replies stay on screen.",
++    voice_greeting: "Hello! Say for example: “I want black shoes”, or tap a button.",
++    voice_try: "Try: “I want a pair of black shoes”",
++    voice_type: "Type instead",
++    voice_send: "Send",
++    act_search: "Search",
++    act_cart: "My cart",
++    act_checkout: "Checkout",
++    act_repeat: "Repeat",
++    act_track: "My order",
++    lang_pending_title: "Language being validated",
++    lang_pending_text:
++      "This language is not yet available for the interface or for voice: native speakers must validate the translations first. Meanwhile ElooGo is shown in French with pictograms.",
++    footer_text: "ElooGo Marketplace — verified stores across West Africa.",
++    footer_main: "ElooGo website",
++    footer_support: "Support",
++    footer_privacy: "Privacy",
++    footer_terms: "Terms",
++    skip: "Skip to content",
++  },
++} as const;
++
++export type DictKey = keyof typeof dict.fr;
++export function translate(
++  lang: ShopLang,
++  key: DictKey,
++  vars?: Record<string, string | number>,
++): string {
++  let text: string = dict[lang][key] ?? dict.fr[key] ?? key;
++  if (vars)
++    for (const [name, value] of Object.entries(vars))
++      text = text.replace(`{${name}}`, String(value));
++  return text;
++}
+diff --git a/src/modules/shop/shop-context.tsx b/src/modules/shop/shop-context.tsx
+new file mode 100644
+index 0000000..a21205b
+--- /dev/null
++++ b/src/modules/shop/shop-context.tsx
+@@ -0,0 +1,149 @@
++import {
++  createContext,
++  useCallback,
++  useContext,
++  useEffect,
++  useMemo,
++  useState,
++  type ReactNode,
++} from "react";
++import { useQuery, useQueryClient } from "@tanstack/react-query";
++import { shopApi, type CartState } from "./api";
++import { LANGUAGES, effectiveLang, translate, type DictKey, type ShopLang } from "./languages";
++
++const LANG_KEY = "eloogo_shop_lang";
++const EMPTY_CART: CartState = { items: [], subtotalMinor: "0", currency: null };
++
++type ShopContextValue = {
++  langCode: string;
++  lang: ShopLang;
++  bcp47: string;
++  setLangCode: (code: string) => void;
++  t: (key: DictKey, vars?: Record<string, string | number>) => string;
++  cart: CartState;
++  cartCount: number;
++  cartLoading: boolean;
++  refreshCart: () => Promise<void>;
++  addToCart: (variantId: string, quantity: number, currency: string) => Promise<void>;
++  setLineQuantity: (variantId: string, quantity: number, currency: string) => Promise<void>;
++  removeLine: (itemId: string) => Promise<void>;
++};
++
++const ShopContext = createContext<ShopContextValue | null>(null);
++
++export function ShopProvider({ children }: { children: ReactNode }) {
++  const queryClient = useQueryClient();
++  const [langCode, setLangState] = useState("fr");
++
++  useEffect(() => {
++    try {
++      const saved = window.localStorage.getItem(LANG_KEY);
++      if (saved && LANGUAGES.some((l) => l.code === saved)) setLangState(saved);
++    } catch {
++      // Storage can be blocked; French stays the default.
++    }
++  }, []);
++
++  const lang = effectiveLang(langCode);
++  useEffect(() => {
++    document.documentElement.lang = lang;
++  }, [lang]);
++
++  const setLangCode = useCallback((code: string) => {
++    setLangState(code);
++    try {
++      window.localStorage.setItem(LANG_KEY, code);
++    } catch {
++      /* ignore */
++    }
++  }, []);
++
++  const cartQuery = useQuery({
++    queryKey: ["shop-cart"],
++    queryFn: () => shopApi.cart(),
++    staleTime: 5_000,
++  });
++  const cart: CartState = cartQuery.data ?? EMPTY_CART;
++
++  const refreshCart = useCallback(async () => {
++    await queryClient.invalidateQueries({ queryKey: ["shop-cart"] });
++  }, [queryClient]);
++
++  const setLineQuantity = useCallback(
++    async (variantId: string, quantity: number, currency: string) => {
++      await shopApi.setCartItem(variantId, quantity, currency);
++      await refreshCart();
++    },
++    [refreshCart],
++  );
++
++  const addToCart = useCallback(
++    async (variantId: string, quantity: number, currency: string) => {
++      const fresh = await shopApi.cart();
++      const current = fresh.items.find((item) => item.variantId === variantId)?.quantity ?? 0;
++      await shopApi.setCartItem(variantId, current + quantity, currency);
++      await refreshCart();
++    },
++    [refreshCart],
++  );
++
++  const removeLine = useCallback(
++    async (itemId: string) => {
++      await shopApi.removeCartItem(itemId);
++      await refreshCart();
++    },
++    [refreshCart],
++  );
++
++  const value = useMemo<ShopContextValue>(
++    () => ({
++      langCode,
++      lang,
++      bcp47: LANGUAGES.find((l) => l.code === lang)?.bcp47 ?? "fr-FR",
++      setLangCode,
++      t: (key, vars) => translate(lang, key, vars),
++      cart,
++      cartCount: cart.items.reduce((sum, item) => sum + item.quantity, 0),
++      cartLoading: cartQuery.isLoading,
++      refreshCart,
++      addToCart,
++      setLineQuantity,
++      removeLine,
++    }),
++    [
++      langCode,
++      lang,
++      setLangCode,
++      cart,
++      cartQuery.isLoading,
++      refreshCart,
++      addToCart,
++      setLineQuantity,
++      removeLine,
++    ],
++  );
++
++  return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
++}
++
++export function useShop(): ShopContextValue {
++  const ctx = useContext(ShopContext);
++  if (!ctx) throw new Error("useShop must be used inside <ShopProvider>");
++  return ctx;
++}
++
++export const LAST_ORDER_KEY = "eloogo_shop_last_order";
++export function rememberOrder(orderNumber: string) {
++  try {
++    window.localStorage.setItem(LAST_ORDER_KEY, orderNumber);
++  } catch {
++    /* ignore */
++  }
++}
++export function lastOrder(): string | null {
++  try {
++    return window.localStorage.getItem(LAST_ORDER_KEY);
++  } catch {
++    return null;
++  }
++}
+diff --git a/src/modules/shop/status.ts b/src/modules/shop/status.ts
+new file mode 100644
+index 0000000..2194ca3
+--- /dev/null
++++ b/src/modules/shop/status.ts
+@@ -0,0 +1,20 @@
++import type { ShopLang } from "./languages";
++
++const LABELS: Record<string, { fr: string; en: string }> = {
++  pending_payment: { fr: "En attente de paiement", en: "Awaiting payment" },
++  paid: { fr: "Payée", en: "Paid" },
++  confirmed: { fr: "Confirmée", en: "Confirmed" },
++  processing: { fr: "En préparation", en: "Being prepared" },
++  packed: { fr: "Emballée", en: "Packed" },
++  shipped: { fr: "Expédiée", en: "Shipped" },
++  in_transit: { fr: "En cours de livraison", en: "In transit" },
++  out_for_delivery: { fr: "En cours de livraison", en: "Out for delivery" },
++  delivered: { fr: "Livrée", en: "Delivered" },
++  completed: { fr: "Terminée", en: "Completed" },
++  cancelled: { fr: "Annulée", en: "Cancelled" },
++  refunded: { fr: "Remboursée", en: "Refunded" },
++  disputed: { fr: "Litige en cours", en: "In dispute" },
++};
++export function statusLabel(status: string, lang: ShopLang): string {
++  return LABELS[status]?.[lang] ?? status.replace(/_/g, " ");
++}
+diff --git a/src/modules/shop/voice.ts b/src/modules/shop/voice.ts
+new file mode 100644
+index 0000000..10cf17d
+--- /dev/null
++++ b/src/modules/shop/voice.ts
+@@ -0,0 +1,117 @@
++/** Thin wrappers around the browser Web Speech API (recognition + synthesis). Client-side only. */
++
++type RecognitionLike = {
++  lang: string;
++  interimResults: boolean;
++  maxAlternatives: number;
++  continuous: boolean;
++  // eslint-disable-next-line @typescript-eslint/no-explicit-any
++  onresult: ((event: any) => void) | null;
++  onerror: ((event: any) => void) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
++  onend: (() => void) | null;
++  start(): void;
++  stop(): void;
++  abort(): void;
++};
++type RecognitionCtor = new () => RecognitionLike;
++
++function recognitionCtor(): RecognitionCtor | null {
++  if (typeof window === "undefined") return null;
++  const w = window as unknown as {
++    SpeechRecognition?: RecognitionCtor;
++    webkitSpeechRecognition?: RecognitionCtor;
++  };
++  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
++}
++
++export function voiceSupport(): { stt: boolean; tts: boolean } {
++  return {
++    stt: recognitionCtor() !== null,
++    tts:
++      typeof window !== "undefined" &&
++      "speechSynthesis" in window &&
++      typeof SpeechSynthesisUtterance !== "undefined",
++  };
++}
++
++export type ListenHandlers = {
++  onInterim?: (text: string) => void;
++  onFinal: (text: string) => void;
++  onError?: (code: string) => void;
++  onEnd?: () => void;
++};
++
++export function listenOnce(bcp47: string, handlers: ListenHandlers): { stop: () => void } | null {
++  const Ctor = recognitionCtor();
++  if (!Ctor) return null;
++  const recognition = new Ctor();
++  recognition.lang = bcp47;
++  recognition.interimResults = true;
++  recognition.maxAlternatives = 1;
++  recognition.continuous = false;
++  let delivered = false;
++  recognition.onresult = (event) => {
++    let interim = "";
++    for (let i = event.resultIndex; i < event.results.length; i += 1) {
++      const result = event.results[i];
++      const transcript = String(result?.[0]?.transcript ?? "").trim();
++      if (!transcript) continue;
++      if (result.isFinal) {
++        delivered = true;
++        handlers.onFinal(transcript);
++      } else interim += `${transcript} `;
++    }
++    if (interim && !delivered) handlers.onInterim?.(interim.trim());
++  };
++  recognition.onerror = (event) => handlers.onError?.(String(event?.error ?? "error"));
++  recognition.onend = () => handlers.onEnd?.();
++  try {
++    recognition.start();
++  } catch {
++    handlers.onError?.("start-failed");
++    return null;
++  }
++  return {
++    stop: () => {
++      try {
++        recognition.stop();
++      } catch {
++        /* already stopped */
++      }
++    },
++  };
++}
++
++function pickVoice(bcp47: string): SpeechSynthesisVoice | null {
++  const voices = window.speechSynthesis.getVoices();
++  const base = bcp47.split("-")[0]?.toLowerCase() ?? "";
++  return (
++    voices.find((v) => v.lang.toLowerCase() === bcp47.toLowerCase()) ??
++    voices.find((v) => v.lang.toLowerCase().startsWith(base)) ??
++    null
++  );
++}
++
++/** Speaks only when a voice for the requested language exists, so a wrong accent is never used silently. */
++export function speak(text: string, bcp47: string): Promise<boolean> {
++  return new Promise((resolve) => {
++    if (!voiceSupport().tts) return resolve(false);
++    const voice = pickVoice(bcp47);
++    if (!voice) return resolve(false);
++    window.speechSynthesis.cancel();
++    const utterance = new SpeechSynthesisUtterance(text);
++    utterance.voice = voice;
++    utterance.lang = voice.lang;
++    utterance.rate = 0.95;
++    utterance.onend = () => resolve(true);
++    utterance.onerror = () => resolve(false);
++    window.speechSynthesis.speak(utterance);
++  });
++}
++
++export function stopSpeaking(): void {
++  if (voiceSupport().tts) window.speechSynthesis.cancel();
++}
++export function hasVoiceFor(bcp47: string): boolean {
++  return voiceSupport().tts && pickVoice(bcp47) !== null;
++}
+diff --git a/src/router.tsx b/src/router.tsx
+index fafe8c6..413ff59 100644
+--- a/src/router.tsx
++++ b/src/router.tsx
+@@ -11,13 +11,39 @@ function getCspNonce(): string | undefined {
+   return context?.cspNonce;
+ }
+ 
++const MARKETPLACE_HOST = "marketplace.eloogo.app";
++const SHOP_PREFIX = "/shop";
++
++/** On marketplace.eloogo.app the storefront lives at the root; internally it is served under /shop. */
++const marketplaceRewrite = {
++  input: ({ url }: { url: URL }) => {
++    if (url.hostname !== MARKETPLACE_HOST) return url;
++    const path = url.pathname;
++    if (
++      path.startsWith("/api/") ||
++      path.startsWith("/_") ||
++      path === SHOP_PREFIX ||
++      path.startsWith(SHOP_PREFIX + "/")
++    )
++      return url;
++    url.pathname = SHOP_PREFIX + (path === "/" ? "" : path);
++    return url;
++  },
++  output: ({ url }: { url: URL }) => {
++    if (url.hostname !== MARKETPLACE_HOST) return url;
++    if (url.pathname === SHOP_PREFIX || url.pathname.startsWith(SHOP_PREFIX + "/"))
++      url.pathname = url.pathname.slice(SHOP_PREFIX.length) || "/";
++    return url;
++  },
++};
++
+ export const getRouter = () => {
+   const queryClient = new QueryClient({
+     defaultOptions: {
+       queries: {
+         // Refresh only queries explicitly marked liveUpdates: true. Polling updates query data
+         // without reloading the document or resetting local form/composer state.
+-        refetchInterval: (query) => query.meta?.liveUpdates === true ? 5_000 : false,
++        refetchInterval: (query) => (query.meta?.liveUpdates === true ? 5_000 : false),
+         refetchIntervalInBackground: true,
+         refetchOnWindowFocus: true,
+         refetchOnReconnect: true,
+@@ -28,6 +54,7 @@ export const getRouter = () => {
+ 
+   const router = createRouter({
+     routeTree,
++    rewrite: marketplaceRewrite,
+     ssr: { nonce: getCspNonce() },
+     context: { queryClient },
+     scrollRestoration: true,
+diff --git a/src/routes/api/public/fedapay-return.ts b/src/routes/api/public/fedapay-return.ts
+index 01696cc..7e0b3d6 100644
+--- a/src/routes/api/public/fedapay-return.ts
++++ b/src/routes/api/public/fedapay-return.ts
+@@ -13,11 +13,13 @@ function resolveReturnStatus(value: unknown): PaymentReturnStatus {
+   return "pending";
+ }
+ 
++const MARKETPLACE_ORIGIN = "https://marketplace.eloogo.app";
++
+ function redirectToDestination(origin: string, path: string, status: PaymentReturnStatus, transactionId?: string | null) {
+   const destination = new URL(path, origin);
+   destination.searchParams.set("payment_status", status);
+   destination.searchParams.set("payment_provider", "fedapay");
+-  if (transactionId && /^\\d{1,20}$/.test(transactionId)) destination.searchParams.set("payment_reference", transactionId);
++  if (transactionId && /^\d{1,20}$/.test(transactionId)) destination.searchParams.set("payment_reference", transactionId);
+   return Response.redirect(destination.toString(), 302);
+ }
+ 
+@@ -32,7 +34,7 @@ export const Route = createFileRoute("/api/public/fedapay-return")({
+         const rawId = url.searchParams.get("id") ?? url.searchParams.get("transaction_id") ?? url.searchParams.get("transactionId");
+         const key = process.env["FEDAPAY_SECRET_KEY"];
+         let returnStatus: PaymentReturnStatus = resolveReturnStatus(url.searchParams.get("status"));
+-        let transactionId: string | null = rawId && /^\\d{1,20}$/.test(rawId) ? rawId : null;
++        let transactionId: string | null = rawId && /^\d{1,20}$/.test(rawId) ? rawId : null;
+ 
+         // The provider lookup is authoritative. A browser-supplied status never marks a
+         // payment successful; signed webhooks remain responsible for settlement.
+@@ -61,7 +63,7 @@ export const Route = createFileRoute("/api/public/fedapay-return")({
+         }
+ 
+         if (marketplaceOrder && /^EGM-[0-9]{6}-[A-F0-9]{10}$/.test(marketplaceOrder)) {
+-          return redirectToDestination(origin, `/marketplace/orders/${encodeURIComponent(marketplaceOrder)}?payment_return=1`, returnStatus, transactionId);
++          return redirectToDestination(MARKETPLACE_ORIGIN, `/orders/${encodeURIComponent(marketplaceOrder)}?payment_return=1`, returnStatus, transactionId);
+         }
+         if (retryTo) return redirectToDestination(origin, retryTo, returnStatus, transactionId);
+ 
+diff --git a/src/routes/shop.cart.tsx b/src/routes/shop.cart.tsx
+new file mode 100644
+index 0000000..8be8718
+--- /dev/null
++++ b/src/routes/shop.cart.tsx
+@@ -0,0 +1,169 @@
++import { useState } from "react";
++import { createFileRoute, Link } from "@tanstack/react-router";
++import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
++import { describeError } from "@/modules/shop/api";
++import { formatMoney, initials } from "@/modules/shop/format";
++import { useShop } from "@/modules/shop/shop-context";
++
++export const Route = createFileRoute("/shop/cart")({ component: CartPage });
++
++function CartPage() {
++  const { t, lang, cart, cartLoading, setLineQuantity, removeLine } = useShop();
++  const [error, setError] = useState<string | null>(null);
++  const [pending, setPending] = useState<string | null>(null);
++  const locale = lang === "fr" ? "fr-FR" : "en-US";
++  const currency = cart.currency ?? "XOF";
++  const run = async (key: string, action: () => Promise<void>) => {
++    setPending(key);
++    setError(null);
++    try {
++      await action();
++    } catch (e) {
++      setError(describeError(e, lang));
++    } finally {
++      setPending(null);
++    }
++  };
++
++  if (!cartLoading && cart.items.length === 0) {
++    return (
++      <div className="mx-auto max-w-xl px-4 py-24 text-center">
++        <span className="eg-mic mx-auto mb-6 h-20 w-20">
++          <ShoppingBag className="h-9 w-9" aria-hidden />
++        </span>
++        <h1 className="eg-display text-3xl font-bold">{t("cart_empty")}</h1>
++        <p className="mt-2" style={{ color: "var(--muted)" }}>
++          {t("cart_empty_text")}
++        </p>
++        <Link to="/shop" className="eg-ink-btn mt-8 inline-block rounded-full px-8 py-4">
++          {t("continue_shopping")}
++        </Link>
++      </div>
++    );
++  }
++  const canCheckout = cart.items.length > 0 && cart.items.every((i) => i.available);
++  return (
++    <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_380px]">
++      <section aria-labelledby="cart-title">
++        <h1 id="cart-title" className="eg-display mb-6 text-3xl font-bold">
++          {t("cart_title")}
++        </h1>
++        <ul className="space-y-4">
++          {cart.items.map((item) => (
++            <li
++              key={item.id}
++              className="eg-card flex gap-4 p-3 sm:p-4"
++              style={{ opacity: pending === item.id ? 0.6 : 1 }}
++            >
++              <div className="eg-img h-24 w-24 shrink-0 overflow-hidden rounded-2xl sm:h-28 sm:w-28">
++                {item.imageUrl ? (
++                  <img src={item.imageUrl} alt="" className="h-full w-full object-cover" />
++                ) : (
++                  <div
++                    className="eg-display grid h-full w-full place-items-center text-2xl font-bold"
++                    style={{ color: "var(--gold)" }}
++                  >
++                    {initials(item.productTitle)}
++                  </div>
++                )}
++              </div>
++              <div className="flex min-w-0 flex-1 flex-col">
++                <p
++                  className="text-xs font-semibold uppercase tracking-wider"
++                  style={{ color: "var(--muted)" }}
++                >
++                  {item.storeName}
++                </p>
++                <h2 className="line-clamp-2 font-bold">{item.productTitle}</h2>
++                {item.variantTitle ? (
++                  <p className="text-sm" style={{ color: "var(--muted)" }}>
++                    {item.variantTitle}
++                  </p>
++                ) : null}
++                {!item.available ? (
++                  <p className="text-sm font-bold" style={{ color: "var(--danger)" }}>
++                    {t("unavailable")}
++                  </p>
++                ) : null}
++                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
++                  <div
++                    className="flex items-center rounded-full border"
++                    style={{ borderColor: "var(--line)" }}
++                  >
++                    <button
++                      type="button"
++                      disabled={item.quantity <= 1 || pending !== null}
++                      onClick={() =>
++                        void run(item.id, () =>
++                          setLineQuantity(item.variantId, item.quantity - 1, item.currency),
++                        )
++                      }
++                      className="grid h-11 w-11 place-items-center disabled:opacity-40"
++                      aria-label="-"
++                    >
++                      <Minus className="h-4 w-4" aria-hidden />
++                    </button>
++                    <span className="w-8 text-center font-extrabold">{item.quantity}</span>
++                    <button
++                      type="button"
++                      disabled={item.quantity >= item.stockAvailable || pending !== null}
++                      onClick={() =>
++                        void run(item.id, () =>
++                          setLineQuantity(item.variantId, item.quantity + 1, item.currency),
++                        )
++                      }
++                      className="grid h-11 w-11 place-items-center disabled:opacity-40"
++                      aria-label="+"
++                    >
++                      <Plus className="h-4 w-4" aria-hidden />
++                    </button>
++                  </div>
++                  <p className="text-lg font-extrabold">
++                    {formatMoney(item.lineTotalMinor, item.currency, locale)}
++                  </p>
++                  <button
++                    type="button"
++                    disabled={pending !== null}
++                    onClick={() => void run(item.id, () => removeLine(item.id))}
++                    className="grid h-11 w-11 place-items-center rounded-full border"
++                    style={{ borderColor: "var(--line)" }}
++                    aria-label={t("remove")}
++                  >
++                    <Trash2 className="h-4 w-4" aria-hidden />
++                  </button>
++                </div>
++              </div>
++            </li>
++          ))}
++        </ul>
++        {error ? (
++          <p role="alert" className="mt-4 font-semibold" style={{ color: "var(--danger)" }}>
++            {error}
++          </p>
++        ) : null}
++      </section>
++      <aside className="eg-card h-fit p-6 lg:sticky lg:top-24">
++        <dl className="space-y-3">
++          <div className="flex justify-between">
++            <dt>{t("subtotal")}</dt>
++            <dd className="font-extrabold">{formatMoney(cart.subtotalMinor, currency, locale)}</dd>
++          </div>
++          <div className="flex justify-between text-sm" style={{ color: "var(--muted)" }}>
++            <dt>{t("shipping")}</dt>
++            <dd className="max-w-[55%] text-right">{t("shipping_next")}</dd>
++          </div>
++        </dl>
++        <Link
++          to="/shop/checkout"
++          aria-disabled={!canCheckout}
++          className={`eg-gold-btn mt-6 flex min-h-14 items-center justify-center rounded-full text-base ${canCheckout ? "" : "pointer-events-none opacity-50"}`}
++        >
++          {t("checkout")}
++        </Link>
++        <Link to="/shop" className="mt-3 block text-center text-sm font-bold underline">
++          {t("continue_shopping")}
++        </Link>
++      </aside>
++    </div>
++  );
++}
+diff --git a/src/routes/shop.checkout.tsx b/src/routes/shop.checkout.tsx
+new file mode 100644
+index 0000000..949f236
+--- /dev/null
++++ b/src/routes/shop.checkout.tsx
+@@ -0,0 +1,470 @@
++import { useEffect, useRef, useState, type FormEvent } from "react";
++import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
++import { Loader2, LocateFixed, Lock, MapPin } from "lucide-react";
++import { supabase } from "@/integrations/supabase/client";
++import {
++  describeError,
++  shopApi,
++  type AddressSuggestion,
++  type CheckoutResult,
++  type ShopOrder,
++} from "@/modules/shop/api";
++import { SHOP_COUNTRIES, formatMoney, type ShopCountryCode } from "@/modules/shop/format";
++import { rememberOrder, useShop } from "@/modules/shop/shop-context";
++import { DictateButton } from "@/components/shop/Dictate";
++
++export const Route = createFileRoute("/shop/checkout")({ component: CheckoutPage });
++
++type Form = {
++  fullName: string;
++  phone: string;
++  email: string;
++  country: ShopCountryCode;
++  line1: string;
++  city: string;
++  region: string;
++  latitude: number | null;
++  longitude: number | null;
++};
++
++function CheckoutPage() {
++  const { t, lang, cart, cartLoading, refreshCart } = useShop();
++  const navigate = useNavigate();
++  const locale = lang === "fr" ? "fr-FR" : "en-US";
++  const [form, setForm] = useState<Form>({
++    fullName: "",
++    phone: "",
++    email: "",
++    country: "BJ",
++    line1: "",
++    city: "",
++    region: "",
++    latitude: null,
++    longitude: null,
++  });
++  const [signedIn, setSignedIn] = useState(false);
++  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [geo, setGeo] = useState<string | null>(null);
++  const [placed, setPlaced] = useState<{ result: CheckoutResult; order: ShopOrder | null } | null>(
++    null,
++  );
++  const placedRef = useRef(placed);
++  placedRef.current = placed;
++  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
++    setForm((f) => ({ ...f, [key]: value }));
++
++  useEffect(() => {
++    void supabase.auth
++      .getUser()
++      .then(({ data }) => {
++        if (data.user?.email) {
++          setSignedIn(true);
++          setForm((f) => ({ ...f, email: data.user!.email! }));
++        }
++      })
++      .catch(() => undefined);
++  }, []);
++
++  useEffect(() => {
++    if (form.line1.trim().length < 3 || placed) {
++      setSuggestions([]);
++      return;
++    }
++    const timer = window.setTimeout(() => {
++      void shopApi
++        .addressSuggestions(form.line1.trim(), form.country)
++        .then(setSuggestions)
++        .catch(() => setSuggestions([]));
++    }, 400);
++    return () => window.clearTimeout(timer);
++  }, [form.line1, form.country, placed]);
++
++  const pay = (result: CheckoutResult | undefined) => {
++    if (result?.checkout_url) window.location.assign(result.checkout_url);
++  };
++  useEffect(() => {
++    const onConfirm = (event: Event) => {
++      const current = placedRef.current;
++      if (!current?.result.checkout_url) return;
++      (event as CustomEvent<{ handled: boolean }>).detail.handled = true;
++      pay(current.result);
++    };
++    window.addEventListener("shop:voice-confirm", onConfirm);
++    return () => window.removeEventListener("shop:voice-confirm", onConfirm);
++  }, []);
++
++  const useMyPosition = () => {
++    setGeo(null);
++    if (!("geolocation" in navigator)) {
++      setGeo(t("position_error"));
++      return;
++    }
++    navigator.geolocation.getCurrentPosition(
++      (p) => {
++        setForm((f) => ({ ...f, latitude: p.coords.latitude, longitude: p.coords.longitude }));
++        setGeo(t("position_ok"));
++      },
++      () => setGeo(t("position_error")),
++      { enableHighAccuracy: true, timeout: 10_000 },
++    );
++  };
++
++  const submit = async (event: FormEvent) => {
++    event.preventDefault();
++    setError(null);
++    if (form.latitude === null || form.longitude === null) {
++      setError(
++        lang === "fr"
++          ? "Choisissez une suggestion d’adresse ou utilisez votre position."
++          : "Pick an address suggestion or use your location.",
++      );
++      return;
++    }
++    setBusy(true);
++    try {
++      const idempotencyKey = `${crypto.randomUUID().replace(/-/g, "")}${Date.now().toString(36)}`;
++      const result = await shopApi.checkout({
++        currency: "XOF",
++        buyerEmail: form.email.trim(),
++        idempotencyKey,
++        paymentMethod: "fedapay",
++        shippingAddress: {
++          fullName: form.fullName.trim(),
++          phone: form.phone.trim(),
++          line1: form.line1.trim(),
++          city: form.city.trim(),
++          ...(form.region.trim() ? { region: form.region.trim() } : {}),
++          countryCode: form.country,
++          latitude: form.latitude,
++          longitude: form.longitude,
++        },
++      });
++      rememberOrder(result.order_number);
++      const order = await shopApi.order(result.order_number).catch(() => null);
++      await refreshCart();
++      if (result.status === "paid") {
++        void navigate({
++          to: "/shop/orders/$orderNumber",
++          params: { orderNumber: result.order_number },
++        });
++        return;
++      }
++      setPlaced({ result, order });
++    } catch (e) {
++      setError(describeError(e, lang));
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  if (!cartLoading && cart.items.length === 0 && !placed) {
++    return (
++      <div className="mx-auto max-w-xl px-4 py-24 text-center">
++        <p className="eg-display text-2xl font-bold">{t("cart_empty")}</p>
++        <Link to="/shop" className="eg-ink-btn mt-6 inline-block rounded-full px-8 py-4">
++          {t("continue_shopping")}
++        </Link>
++      </div>
++    );
++  }
++
++  const currency = cart.currency ?? "XOF";
++  if (placed) {
++    const { result, order } = placed;
++    return (
++      <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
++        <h1 className="eg-display mb-2 text-3xl font-bold">{t("step_confirm")}</h1>
++        <p className="mb-6 font-semibold" style={{ color: "var(--muted)" }}>
++          {result.order_number}
++        </p>
++        <section className="eg-card space-y-3 p-6" aria-label={t("summary")}>
++          {order?.seller_orders
++            .flatMap((so) => so.items)
++            .map((item) => (
++              <div key={item.id} className="flex justify-between gap-4 text-sm">
++                <span>
++                  {item.quantity} × {item.product_title_snapshot}
++                </span>
++                <span className="font-bold">
++                  {formatMoney(item.line_total_minor, result.currency, locale)}
++                </span>
++              </div>
++            ))}
++          {order ? (
++            <>
++              <hr style={{ borderColor: "var(--line)" }} />
++              <div className="flex justify-between">
++                <span>{t("subtotal")}</span>
++                <b>{formatMoney(order.subtotal_minor, result.currency, locale)}</b>
++              </div>
++              <div className="flex justify-between">
++                <span>{t("shipping")}</span>
++                <b>{formatMoney(order.shipping_total_minor, result.currency, locale)}</b>
++              </div>
++            </>
++          ) : null}
++          <div
++            className="flex justify-between border-t pt-3 text-xl"
++            style={{ borderColor: "var(--line)" }}
++          >
++            <span className="font-bold">{t("total")}</span>
++            <b>{formatMoney(result.grand_total_minor, result.currency, locale)}</b>
++          </div>
++        </section>
++        {result.checkout_url ? (
++          <>
++            <button
++              type="button"
++              onClick={() => pay(result)}
++              className="eg-gold-btn mt-6 flex min-h-16 w-full items-center justify-center gap-3 rounded-full text-lg"
++            >
++              <Lock className="h-5 w-5" aria-hidden />
++              {t("confirm_pay")} · {formatMoney(result.grand_total_minor, result.currency, locale)}
++            </button>
++            <p className="mt-3 text-center text-sm" style={{ color: "var(--muted)" }}>
++              {t("payment_secure")}
++              <br />
++              {t("confirm_note")}
++              <br />
++              <b>{t("say_confirm")}</b>
++            </p>
++          </>
++        ) : (
++          <div className="eg-card mt-6 p-5">
++            <p className="font-semibold">{t("payment_retry")}</p>
++            <Link
++              to="/shop/orders/$orderNumber"
++              params={{ orderNumber: result.order_number }}
++              className="eg-ink-btn mt-4 inline-block rounded-full px-6 py-3"
++            >
++              {t("order_title")} {result.order_number}
++            </Link>
++          </div>
++        )}
++      </div>
++    );
++  }
++
++  const field = "eg-input";
++  return (
++    <div className="mx-auto grid max-w-5xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_340px]">
++      <form onSubmit={(e) => void submit(e)} className="space-y-5">
++        <h1 className="eg-display text-3xl font-bold">{t("checkout_title")}</h1>
++        <div>
++          <label className="eg-label" htmlFor="ck-name">
++            {t("full_name")}
++          </label>
++          <div className="flex gap-2">
++            <input
++              id="ck-name"
++              className={field}
++              required
++              minLength={2}
++              autoComplete="name"
++              value={form.fullName}
++              onChange={(e) => set("fullName", e.target.value)}
++            />
++            <DictateButton onText={(v) => set("fullName", v)} />
++          </div>
++        </div>
++        <div className="grid gap-5 sm:grid-cols-2">
++          <div>
++            <label className="eg-label" htmlFor="ck-country">
++              {t("country")}
++            </label>
++            <select
++              id="ck-country"
++              className={field}
++              value={form.country}
++              onChange={(e) => {
++                set("country", e.target.value as ShopCountryCode);
++                set("latitude", null);
++                set("longitude", null);
++              }}
++            >
++              {SHOP_COUNTRIES.map((c) => (
++                <option key={c.code} value={c.code}>
++                  {lang === "fr" ? c.fr : c.en}
++                </option>
++              ))}
++            </select>
++          </div>
++          <div>
++            <label className="eg-label" htmlFor="ck-phone">
++              {t("phone")}
++            </label>
++            <input
++              id="ck-phone"
++              className={field}
++              required
++              type="tel"
++              inputMode="tel"
++              autoComplete="tel"
++              minLength={8}
++              value={form.phone}
++              onChange={(e) => set("phone", e.target.value)}
++            />
++          </div>
++        </div>
++        <div>
++          <label className="eg-label" htmlFor="ck-email">
++            {t("email")}
++          </label>
++          <input
++            id="ck-email"
++            className={field}
++            required
++            type="email"
++            autoComplete="email"
++            readOnly={signedIn}
++            value={form.email}
++            onChange={(e) => set("email", e.target.value)}
++          />
++        </div>
++        <div>
++          <label className="eg-label" htmlFor="ck-line1">
++            {t("address")}
++          </label>
++          <div className="flex gap-2">
++            <input
++              id="ck-line1"
++              className={field}
++              required
++              minLength={3}
++              autoComplete="street-address"
++              placeholder={t("address_hint")}
++              value={form.line1}
++              onChange={(e) => {
++                set("line1", e.target.value);
++                set("latitude", null);
++                set("longitude", null);
++              }}
++            />
++            <DictateButton onText={(v) => set("line1", v)} />
++          </div>
++          {suggestions.length > 0 ? (
++            <ul
++              className="mt-2 overflow-hidden rounded-2xl border bg-white"
++              style={{ borderColor: "var(--line)" }}
++              aria-label={t("suggestions")}
++            >
++              {suggestions.map((s) => (
++                <li key={s.label}>
++                  <button
++                    type="button"
++                    onClick={() => {
++                      setForm((f) => ({
++                        ...f,
++                        line1: s.line1,
++                        city: s.city || f.city,
++                        region: s.region || f.region,
++                        latitude: s.latitude,
++                        longitude: s.longitude,
++                      }));
++                      setSuggestions([]);
++                    }}
++                    className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--gold-soft)]"
++                  >
++                    <MapPin className="h-4 w-4 shrink-0" aria-hidden />
++                    {s.label}
++                  </button>
++                </li>
++              ))}
++            </ul>
++          ) : null}
++          <button
++            type="button"
++            onClick={useMyPosition}
++            className="mt-3 inline-flex min-h-12 items-center gap-2 rounded-full border px-5 text-sm font-bold"
++            style={{ borderColor: "var(--line)", background: "#fff" }}
++          >
++            <LocateFixed className="h-4 w-4" aria-hidden />
++            {t("use_position")}
++          </button>
++          {geo ? (
++            <span className="ml-3 text-sm font-semibold" role="status">
++              {geo}
++            </span>
++          ) : null}
++          {form.latitude !== null ? (
++            <span className="ml-3 text-sm font-semibold" style={{ color: "var(--emerald)" }}>
++              ✓
++            </span>
++          ) : null}
++        </div>
++        <div className="grid gap-5 sm:grid-cols-2">
++          <div>
++            <label className="eg-label" htmlFor="ck-city">
++              {lang === "fr" ? "Ville" : "City"}
++            </label>
++            <div className="flex gap-2">
++              <input
++                id="ck-city"
++                className={field}
++                required
++                minLength={2}
++                autoComplete="address-level2"
++                value={form.city}
++                onChange={(e) => set("city", e.target.value)}
++              />
++              <DictateButton onText={(v) => set("city", v)} />
++            </div>
++          </div>
++          <div>
++            <label className="eg-label" htmlFor="ck-region">
++              {lang === "fr" ? "Région (facultatif)" : "Region (optional)"}
++            </label>
++            <input
++              id="ck-region"
++              className={field}
++              autoComplete="address-level1"
++              value={form.region}
++              onChange={(e) => set("region", e.target.value)}
++            />
++          </div>
++        </div>
++        {error ? (
++          <p role="alert" className="font-semibold" style={{ color: "var(--danger)" }}>
++            {error}
++          </p>
++        ) : null}
++        <button
++          type="submit"
++          disabled={busy}
++          className="eg-ink-btn flex min-h-14 w-full items-center justify-center gap-3 rounded-full text-base"
++        >
++          {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}
++          {t("calc_continue")}
++        </button>
++        <p className="text-center text-sm" style={{ color: "var(--muted)" }}>
++          {t("calc_note")}
++        </p>
++      </form>
++      <aside className="eg-card h-fit p-6 lg:sticky lg:top-24">
++        <h2 className="eg-display mb-4 text-xl font-bold">{t("summary")}</h2>
++        <ul className="space-y-2 text-sm">
++          {cart.items.map((i) => (
++            <li key={i.id} className="flex justify-between gap-3">
++              <span className="truncate">
++                {i.quantity} × {i.productTitle}
++              </span>
++              <b>{formatMoney(i.lineTotalMinor, i.currency, locale)}</b>
++            </li>
++          ))}
++        </ul>
++        <div
++          className="mt-4 flex justify-between border-t pt-3 font-bold"
++          style={{ borderColor: "var(--line)" }}
++        >
++          <span>{t("subtotal")}</span>
++          <span>{formatMoney(cart.subtotalMinor, currency, locale)}</span>
++        </div>
++        <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>
++          {t("shipping_next")}
++        </p>
++      </aside>
++    </div>
++  );
++}
+diff --git a/src/routes/shop.index.tsx b/src/routes/shop.index.tsx
+new file mode 100644
+index 0000000..f3bb1b0
+--- /dev/null
++++ b/src/routes/shop.index.tsx
+@@ -0,0 +1,307 @@
++import { useMemo } from "react";
++import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
++import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
++import { AudioLines, Lock, Mic, ShieldCheck, Truck } from "lucide-react";
++import { shopApi, type ShopCategory, type ShopProduct } from "@/modules/shop/api";
++import { initials } from "@/modules/shop/format";
++import { useShop } from "@/modules/shop/shop-context";
++import { ProductCard, ProductGridSkeleton } from "@/components/shop/ProductCard";
++
++type HomeSearch = { q?: string; category?: string };
++
++export const Route = createFileRoute("/shop/")({
++  validateSearch: (search: Record<string, unknown>): HomeSearch => ({
++    ...(typeof search["q"] === "string" && search["q"].trim()
++      ? { q: search["q"].trim().slice(0, 100) }
++      : {}),
++    ...(typeof search["category"] === "string" && /^[0-9a-f-]{36}$/i.test(search["category"])
++      ? { category: search["category"] }
++      : {}),
++  }),
++  component: ShopHome,
++});
++
++function ShopHome() {
++  const { t, lang } = useShop();
++  const { q, category } = Route.useSearch();
++  const navigate = useNavigate();
++
++  const categoriesQuery = useQuery({
++    queryKey: ["shop-categories"],
++    queryFn: () => shopApi.categories(),
++    staleTime: 300_000,
++  });
++  const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
++  const name = (c: ShopCategory) =>
++    (lang === "fr" ? c.name_fr || c.name_en : c.name_en || c.name_fr) || c.slug;
++  const topLevel = useMemo(() => categories.filter((c) => !c.parent_id), [categories]);
++  const selected = categories.find((c) => c.id === category) ?? null;
++  const parentId = selected?.parent_id ?? selected?.id ?? null;
++  const children = useMemo(
++    () => (parentId ? categories.filter((c) => c.parent_id === parentId) : []),
++    [categories, parentId],
++  );
++  const idsToFetch = useMemo(() => {
++    if (!selected) return [] as string[];
++    const kids = categories.filter((c) => c.parent_id === selected.id).map((c) => c.id);
++    return [selected.id, ...kids.slice(0, 12)];
++  }, [categories, selected]);
++
++  const productsQuery = useInfiniteQuery({
++    queryKey: ["shop-products", q ?? "", category ?? "", idsToFetch.length],
++    initialPageParam: 0,
++    enabled: !category || categories.length > 0,
++    queryFn: async ({ pageParam }): Promise<{ items: ShopProduct[]; total: number }> => {
++      if (idsToFetch.length > 1) {
++        const pages = await Promise.all(
++          idsToFetch.map((id) =>
++            shopApi.products({ ...(q ? { q } : {}), category: id, limit: 24 }),
++          ),
++        );
++        const unique = [
++          ...new Map(pages.flatMap((p) => p.items).map((item) => [item.id, item])).values(),
++        ];
++        return { items: unique, total: unique.length };
++      }
++      const page = await shopApi.products({
++        ...(q ? { q } : {}),
++        ...(category ? { category } : {}),
++        limit: 24,
++        offset: pageParam,
++      });
++      return { items: page.items, total: page.total };
++    },
++    getNextPageParam: (last, pages) => {
++      const loaded = pages.reduce((sum, p) => sum + p.items.length, 0);
++      return idsToFetch.length > 1 || loaded >= last.total || last.items.length === 0
++        ? undefined
++        : loaded;
++    },
++  });
++  const items = productsQuery.data?.pages.flatMap((p) => p.items) ?? [];
++  const total = productsQuery.data?.pages[0]?.total ?? 0;
++
++  const setCategory = (id?: string) =>
++    void navigate({
++      to: "/shop",
++      search: { ...(q ? { q } : {}), ...(id ? { category: id } : {}) },
++    });
++  const openVoice = () => window.dispatchEvent(new Event("shop:open-voice"));
++
++  return (
++    <>
++      <section className="eg-hero">
++        <div className="eg-grid-bg" aria-hidden />
++        <div
++          className="eg-orb"
++          style={{ width: 280, height: 280, right: "6%", top: "-60px", background: "#d4a64a" }}
++          aria-hidden
++        />
++        <div
++          className="eg-orb"
++          style={{
++            width: 240,
++            height: 240,
++            left: "-60px",
++            bottom: "-80px",
++            background: "#0f9d7a",
++            animationDelay: "-6s",
++          }}
++          aria-hidden
++        />
++        <div className="relative mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.2fr_.8fr] md:py-24">
++          <div className="eg-rise">
++            <p
++              className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold uppercase tracking-[.18em]"
++              style={{ color: "var(--gold-2)" }}
++            >
++              <AudioLines className="h-3.5 w-3.5" aria-hidden />
++              {t("hero_kicker")}
++            </p>
++            <h1 className="eg-display whitespace-pre-line text-4xl font-bold leading-[1.05] sm:text-6xl">
++              {t("hero_title")}
++            </h1>
++            <p className="mt-5 max-w-xl text-base text-white/75 sm:text-lg">{t("hero_sub")}</p>
++            <div className="mt-8 flex flex-wrap gap-3">
++              <button
++                type="button"
++                onClick={openVoice}
++                className="eg-gold-btn inline-flex min-h-14 items-center gap-3 rounded-full px-7 text-base"
++              >
++                <Mic className="h-5 w-5" aria-hidden />
++                {t("hero_cta_voice")}
++              </button>
++              <a
++                href="#catalogue"
++                className="inline-flex min-h-14 items-center rounded-full border border-white/25 px-7 text-base font-bold hover:bg-white/10"
++              >
++                {t("hero_cta_browse")}
++              </a>
++            </div>
++          </div>
++          <ul
++            className="eg-rise grid grid-cols-2 gap-3 self-end"
++            style={{ animationDelay: "120ms" }}
++          >
++            {(
++              [
++                [ShieldCheck, t("trust_verified")],
++                [Truck, t("trust_tracked")],
++                [Lock, t("trust_pay")],
++                [AudioLines, t("trust_voice")],
++              ] as const
++            ).map(([Icon, label]) => (
++              <li
++                key={label}
++                className="rounded-2xl border border-white/10 bg-white/[.06] p-4 backdrop-blur"
++              >
++                <Icon className="mb-3 h-6 w-6" style={{ color: "var(--gold-2)" }} aria-hidden />
++                <p className="text-sm font-bold">{label}</p>
++              </li>
++            ))}
++          </ul>
++        </div>
++      </section>
++
++      <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6" aria-labelledby="cat-title">
++        <h2 id="cat-title" className="eg-display mb-4 text-2xl font-bold sm:text-3xl">
++          {t("categories")}
++        </h2>
++        <div className="eg-scroll -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
++          <button
++            type="button"
++            className="eg-chip"
++            aria-pressed={!category}
++            onClick={() => setCategory()}
++          >
++            {t("all")}
++          </button>
++          {topLevel.map((c) => (
++            <button
++              key={c.id}
++              type="button"
++              className="eg-chip"
++              aria-pressed={parentId === c.id}
++              onClick={() => setCategory(c.id)}
++            >
++              {name(c)}
++            </button>
++          ))}
++        </div>
++        {children.length > 0 ? (
++          <div className="eg-scroll -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
++            {children.map((c) => (
++              <button
++                key={c.id}
++                type="button"
++                className="eg-chip"
++                style={{ padding: "7px 14px", fontSize: 13 }}
++                aria-pressed={category === c.id}
++                onClick={() => setCategory(c.id)}
++              >
++                {name(c)}
++              </button>
++            ))}
++          </div>
++        ) : null}
++        {!category && topLevel.length > 0 ? (
++          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
++            {topLevel.slice(0, 6).map((c, i) => (
++              <button
++                key={c.id}
++                type="button"
++                onClick={() => setCategory(c.id)}
++                className="eg-card eg-rise group relative aspect-[4/3] overflow-hidden text-left"
++                style={{ animationDelay: `${i * 50}ms` }}
++              >
++                {c.image_url ? (
++                  <img
++                    src={c.image_url}
++                    alt=""
++                    loading="lazy"
++                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
++                  />
++                ) : (
++                  <span
++                    className="eg-display absolute inset-0 grid place-items-center text-4xl font-bold"
++                    style={{
++                      background: "linear-gradient(135deg,#f7ecd0,#efe6d2)",
++                      color: "var(--gold)",
++                    }}
++                  >
++                    {initials(name(c))}
++                  </span>
++                )}
++                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 pt-8 text-sm font-bold text-white">
++                  {name(c)}
++                </span>
++              </button>
++            ))}
++          </div>
++        ) : null}
++      </section>
++
++      <section
++        id="catalogue"
++        className="mx-auto max-w-7xl scroll-mt-24 px-4 pt-12 sm:px-6"
++        aria-labelledby="prod-title"
++      >
++        <div className="mb-5 flex items-end justify-between gap-4">
++          <h2 id="prod-title" className="eg-display text-2xl font-bold sm:text-3xl">
++            {q ? `« ${q} »` : selected ? name(selected) : t("products")}
++          </h2>
++          {productsQuery.isSuccess ? (
++            <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
++              {total} {t("results")}
++            </p>
++          ) : null}
++        </div>
++        {productsQuery.isLoading ? <ProductGridSkeleton /> : null}
++        {productsQuery.isError ? (
++          <div className="eg-card p-8 text-center">
++            <p className="font-bold">{t("error_catalog")}</p>
++            <button
++              type="button"
++              onClick={() => void productsQuery.refetch()}
++              className="eg-ink-btn mt-4 rounded-full px-6 py-3"
++            >
++              {t("retry")}
++            </button>
++          </div>
++        ) : null}
++        {productsQuery.isSuccess && items.length === 0 ? (
++          <div className="eg-card p-10 text-center">
++            <p className="eg-display text-xl font-bold">{t("empty_title")}</p>
++            <p className="mt-2" style={{ color: "var(--muted)" }}>
++              {t("empty_text")}
++            </p>
++            {q || category ? (
++              <Link to="/shop" className="eg-ink-btn mt-5 inline-block rounded-full px-6 py-3">
++                {t("all")}
++              </Link>
++            ) : null}
++          </div>
++        ) : null}
++        {items.length > 0 ? (
++          <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
++            {items.map((product, i) => (
++              <ProductCard key={product.id} product={product} index={i} />
++            ))}
++          </div>
++        ) : null}
++        {productsQuery.hasNextPage ? (
++          <div className="mt-8 text-center">
++            <button
++              type="button"
++              onClick={() => void productsQuery.fetchNextPage()}
++              disabled={productsQuery.isFetchingNextPage}
++              className="eg-ink-btn rounded-full px-8 py-4"
++            >
++              {productsQuery.isFetchingNextPage ? t("loading") : t("see_more")}
++            </button>
++          </div>
++        ) : null}
++      </section>
++    </>
++  );
++}
+diff --git a/src/routes/shop.orders.$orderNumber.tsx b/src/routes/shop.orders.$orderNumber.tsx
+new file mode 100644
+index 0000000..527ed08
+--- /dev/null
++++ b/src/routes/shop.orders.$orderNumber.tsx
+@@ -0,0 +1,227 @@
++import { useState } from "react";
++import { createFileRoute, Link } from "@tanstack/react-router";
++import { useQuery } from "@tanstack/react-query";
++import { CheckCircle2, Loader2, Volume2 } from "lucide-react";
++import { describeError, one, shopApi } from "@/modules/shop/api";
++import { formatMoney } from "@/modules/shop/format";
++import { rememberOrder, useShop } from "@/modules/shop/shop-context";
++import { statusLabel } from "@/modules/shop/status";
++import { speak } from "@/modules/shop/voice";
++import { useEffect } from "react";
++
++export const Route = createFileRoute("/shop/orders/$orderNumber")({
++  validateSearch: (s: Record<string, unknown>) => ({
++    payment_return: s["payment_return"] === "1" || s["payment_return"] === 1 ? 1 : undefined,
++  }),
++  component: OrderPage,
++});
++
++function OrderPage() {
++  const { orderNumber } = Route.useParams();
++  const { payment_return } = Route.useSearch();
++  const { t, lang, bcp47, refreshCart } = useShop();
++  const locale = lang === "fr" ? "fr-FR" : "en-US";
++  const [error, setError] = useState<string | null>(null);
++  const [paying, setPaying] = useState(false);
++  const query = useQuery({
++    queryKey: ["shop-order", orderNumber],
++    queryFn: () => shopApi.order(orderNumber),
++    retry: false,
++    refetchInterval: (q) =>
++      payment_return && q.state.data?.status === "pending_payment" ? 5_000 : false,
++  });
++  const order = query.data;
++  useEffect(() => {
++    rememberOrder(orderNumber);
++    if (order?.status && order.status !== "pending_payment") void refreshCart();
++  }, [orderNumber, order?.status, refreshCart]);
++
++  if (query.isLoading)
++    return (
++      <div className="grid place-items-center py-32">
++        <Loader2 className="h-8 w-8 animate-spin" aria-hidden />
++      </div>
++    );
++  if (query.isError || !order)
++    return (
++      <div className="mx-auto max-w-xl px-4 py-24 text-center">
++        <p className="eg-display text-2xl font-bold">{t("order_not_found")}</p>
++        <p className="mt-2" style={{ color: "var(--muted)" }}>
++          {t("order_needs_device")}
++        </p>
++        <Link to="/shop" className="eg-ink-btn mt-6 inline-block rounded-full px-8 py-4">
++          {t("continue_shopping")}
++        </Link>
++      </div>
++    );
++
++  const receipt = one(order.receipt);
++  const status = statusLabel(order.status, lang);
++  const retry = async () => {
++    setPaying(true);
++    setError(null);
++    try {
++      const r = await shopApi.retryPayment(order.order_number);
++      if (r.checkout_url) window.location.assign(r.checkout_url);
++      else await query.refetch();
++    } catch (e) {
++      setError(describeError(e, lang));
++    } finally {
++      setPaying(false);
++    }
++  };
++  const readStatus = () => {
++    void speak(
++      `${t("order_title")} ${order.order_number}. ${t("order_status")} : ${status}. ${t("total")} ${formatMoney(order.grand_total_minor, order.currency, locale)}.`,
++      bcp47,
++    );
++  };
++
++  return (
++    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
++      {payment_return && order.status !== "pending_payment" ? (
++        <p
++          className="mb-6 flex items-center gap-2 rounded-2xl p-4 font-bold"
++          style={{ background: "#e6f6f1", color: "var(--emerald)" }}
++        >
++          <CheckCircle2 className="h-5 w-5" aria-hidden />
++          {t("payment_confirmed")}
++        </p>
++      ) : null}
++      {payment_return && order.status === "pending_payment" ? (
++        <p
++          className="mb-6 flex items-center gap-2 rounded-2xl p-4 font-bold"
++          style={{ background: "var(--gold-soft)" }}
++        >
++          <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
++          {t("payment_pending")}
++        </p>
++      ) : null}
++      <div className="flex flex-wrap items-start justify-between gap-3">
++        <div>
++          <p
++            className="text-sm font-bold uppercase tracking-widest"
++            style={{ color: "var(--gold)" }}
++          >
++            {t("order_title")}
++          </p>
++          <h1 className="eg-display text-3xl font-bold">{order.order_number}</h1>
++        </div>
++        <span
++          className="rounded-full px-4 py-2 text-sm font-extrabold"
++          style={{ background: "var(--ink)", color: "var(--gold-2)" }}
++        >
++          {status}
++        </span>
++      </div>
++      <button
++        type="button"
++        onClick={readStatus}
++        className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full border px-5 font-bold"
++        style={{ borderColor: "var(--line)", background: "#fff" }}
++      >
++        <Volume2 className="h-5 w-5" aria-hidden />
++        {t("listen")}
++      </button>
++
++      {order.seller_orders.map((so) => {
++        const shipment = one(so.shipment);
++        const storeName = one(so.store)?.name;
++        const events = (shipment?.events ?? [])
++          .slice()
++          .sort((a, b) => +new Date(b.event_at) - +new Date(a.event_at));
++        return (
++          <section key={so.id} className="eg-card mt-6 p-5">
++            <div className="mb-3 flex items-center justify-between">
++              <h2 className="font-extrabold">{storeName}</h2>
++              <span className="text-sm font-bold" style={{ color: "var(--muted)" }}>
++                {statusLabel(so.status, lang)}
++              </span>
++            </div>
++            <ul className="space-y-2 text-sm">
++              {so.items.map((i) => (
++                <li key={i.id} className="flex justify-between gap-3">
++                  <span>
++                    {i.quantity} × {i.product_title_snapshot}
++                  </span>
++                  <b>{formatMoney(i.line_total_minor, order.currency, locale)}</b>
++                </li>
++              ))}
++            </ul>
++            <h3 className="mt-5 text-sm font-extrabold uppercase tracking-wider">
++              {t("tracking")}
++            </h3>
++            {shipment?.tracking_number ? (
++              <p className="mt-1 text-sm">
++                {shipment.carrier_code} ·{" "}
++                {shipment.tracking_url ? (
++                  <a className="underline" href={shipment.tracking_url} rel="noopener noreferrer">
++                    {shipment.tracking_number}
++                  </a>
++                ) : (
++                  shipment.tracking_number
++                )}
++              </p>
++            ) : null}
++            {events.length === 0 ? (
++              <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>
++                {t("no_events")}
++              </p>
++            ) : (
++              <ol className="mt-3 space-y-3 border-l-2 pl-5" style={{ borderColor: "var(--gold)" }}>
++                {events.map((e, i) => (
++                  <li key={i} className="text-sm">
++                    <b>{e.event_label}</b>
++                    <br />
++                    <span style={{ color: "var(--muted)" }}>
++                      {new Date(e.event_at).toLocaleString(locale)}
++                      {e.location ? ` · ${e.location}` : ""}
++                    </span>
++                  </li>
++                ))}
++              </ol>
++            )}
++          </section>
++        );
++      })}
++
++      <section className="eg-card mt-6 space-y-2 p-5">
++        <div className="flex justify-between">
++          <span>{t("subtotal")}</span>
++          <b>{formatMoney(order.subtotal_minor, order.currency, locale)}</b>
++        </div>
++        <div className="flex justify-between">
++          <span>{t("shipping")}</span>
++          <b>{formatMoney(order.shipping_total_minor, order.currency, locale)}</b>
++        </div>
++        <div
++          className="flex justify-between border-t pt-2 text-xl"
++          style={{ borderColor: "var(--line)" }}
++        >
++          <span className="font-bold">{t("total")}</span>
++          <b>{formatMoney(order.grand_total_minor, order.currency, locale)}</b>
++        </div>
++        {receipt ? (
++          <p className="pt-2 text-sm" style={{ color: "var(--muted)" }}>
++            {t("receipt")} {receipt.receipt_number}
++          </p>
++        ) : null}
++      </section>
++      {order.status === "pending_payment" ? (
++        <button
++          type="button"
++          onClick={() => void retry()}
++          disabled={paying}
++          className="eg-gold-btn mt-6 flex min-h-14 w-full items-center justify-center rounded-full text-base"
++        >
++          {paying ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : t("pay_now")}
++        </button>
++      ) : null}
++      {error ? (
++        <p role="alert" className="mt-3 font-semibold" style={{ color: "var(--danger)" }}>
++          {error}
++        </p>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/src/routes/shop.p.$id.tsx b/src/routes/shop.p.$id.tsx
+new file mode 100644
+index 0000000..fda2e75
+--- /dev/null
++++ b/src/routes/shop.p.$id.tsx
+@@ -0,0 +1,292 @@
++import { useEffect, useMemo, useState } from "react";
++import { createFileRoute, Link } from "@tanstack/react-router";
++import { useQuery } from "@tanstack/react-query";
++import { Check, Loader2, Minus, Plus, ShoppingBag, Store, Volume2, VolumeX } from "lucide-react";
++import { describeError, productImages, shopApi, stockOf } from "@/modules/shop/api";
++import { formatMoney, initials } from "@/modules/shop/format";
++import { useShop } from "@/modules/shop/shop-context";
++import { speak, stopSpeaking } from "@/modules/shop/voice";
++
++export const Route = createFileRoute("/shop/p/$id")({ component: ProductPage });
++
++function ProductPage() {
++  const { id } = Route.useParams();
++  const { t, lang, bcp47, addToCart } = useShop();
++  const locale = lang === "fr" ? "fr-FR" : "en-US";
++  const query = useQuery({
++    queryKey: ["shop-product", id],
++    queryFn: () => shopApi.product(id),
++    retry: false,
++  });
++  const product = query.data;
++  const images = useMemo(() => (product ? productImages(product) : []), [product]);
++  const variants = useMemo(() => (product?.variants ?? []).filter((v) => v.active), [product]);
++  const [variantId, setVariantId] = useState<string | null>(null);
++  const [imageIndex, setImageIndex] = useState(0);
++  const [quantity, setQuantity] = useState(1);
++  const [busy, setBusy] = useState(false);
++  const [done, setDone] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [speaking, setSpeaking] = useState(false);
++
++  useEffect(() => {
++    if (!variantId && variants.length > 0)
++      setVariantId((variants.find((v) => stockOf(v) > 0) ?? variants[0])?.id ?? null);
++  }, [variants, variantId]);
++  useEffect(() => () => stopSpeaking(), []);
++
++  if (query.isLoading)
++    return (
++      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-2">
++        <div
++          className="aspect-square animate-pulse rounded-3xl"
++          style={{ background: "#efe6d2" }}
++        />
++        <div className="space-y-4">
++          <div className="h-8 w-3/4 animate-pulse rounded" style={{ background: "#efe6d2" }} />
++          <div className="h-6 w-1/3 animate-pulse rounded" style={{ background: "#efe6d2" }} />
++        </div>
++      </div>
++    );
++  if (query.isError || !product)
++    return (
++      <div className="mx-auto max-w-xl px-4 py-20 text-center">
++        <p className="eg-display text-2xl font-bold">{t("error_catalog")}</p>
++        <Link to="/shop" className="eg-ink-btn mt-6 inline-block rounded-full px-6 py-3">
++          {t("continue_shopping")}
++        </Link>
++      </div>
++    );
++
++  const variant = variants.find((v) => v.id === variantId) ?? null;
++  const stock = variant ? stockOf(variant) : 0;
++  const price = Number(variant?.price_minor ?? product.price_minor);
++  const compare = Number(product.compare_at_price_minor ?? 0);
++  const image = images[imageIndex] ?? images[0];
++
++  const add = async () => {
++    if (!variant) return;
++    setBusy(true);
++    setError(null);
++    setDone(false);
++    try {
++      await addToCart(variant.id, quantity, product.currency);
++      setDone(true);
++    } catch (e) {
++      setError(describeError(e, lang));
++    } finally {
++      setBusy(false);
++    }
++  };
++  const listen = async () => {
++    if (speaking) {
++      stopSpeaking();
++      setSpeaking(false);
++      return;
++    }
++    setSpeaking(true);
++    const text =
++      `${product.title}. ${formatMoney(price, product.currency, locale)}. ${product.short_description ?? ""} ${product.description ?? ""}`.slice(
++        0,
++        900,
++      );
++    await speak(text, bcp47);
++    setSpeaking(false);
++  };
++
++  return (
++    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
++      <div className="grid gap-8 md:grid-cols-2 md:gap-12">
++        <div>
++          <div
++            className="eg-img aspect-square overflow-hidden rounded-3xl border"
++            style={{ borderColor: "var(--line)" }}
++          >
++            {image?.url ? (
++              <img
++                src={image.url}
++                alt={image.alt_text || product.title}
++                className="h-full w-full object-cover"
++              />
++            ) : (
++              <div
++                className="eg-display grid h-full w-full place-items-center text-7xl font-bold"
++                style={{ color: "var(--gold)" }}
++              >
++                {initials(product.title)}
++              </div>
++            )}
++          </div>
++          {images.length > 1 ? (
++            <div className="eg-scroll mt-3 flex gap-2 overflow-x-auto">
++              {images.map((img, i) => (
++                <button
++                  key={img.id}
++                  type="button"
++                  onClick={() => setImageIndex(i)}
++                  aria-label={`${i + 1}/${images.length}`}
++                  aria-current={i === imageIndex}
++                  className="eg-img h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2"
++                  style={{ borderColor: i === imageIndex ? "var(--gold)" : "var(--line)" }}
++                >
++                  <img src={img.url ?? ""} alt="" className="h-full w-full object-cover" />
++                </button>
++              ))}
++            </div>
++          ) : null}
++        </div>
++
++        <div>
++          <Link
++            to="/shop/s/$slug"
++            params={{ slug: product.store.slug }}
++            className="inline-flex items-center gap-2 text-sm font-bold"
++            style={{ color: "var(--gold)" }}
++          >
++            <Store className="h-4 w-4" aria-hidden />
++            {t("sold_by")} {product.store.name}
++          </Link>
++          <h1 className="eg-display mt-2 text-3xl font-bold leading-tight sm:text-4xl">
++            {product.title}
++          </h1>
++          {product.brand ? (
++            <p className="mt-1 text-sm font-semibold" style={{ color: "var(--muted)" }}>
++              {t("brand_label")} : {product.brand}
++            </p>
++          ) : null}
++          <div className="mt-5 flex items-end gap-3">
++            <p className="text-4xl font-extrabold">
++              {formatMoney(price, product.currency, locale)}
++            </p>
++            {compare > price ? (
++              <p className="pb-1 text-lg line-through" style={{ color: "var(--muted)" }}>
++                {formatMoney(compare, product.currency, locale)}
++              </p>
++            ) : null}
++          </div>
++          <button
++            type="button"
++            onClick={() => void listen()}
++            className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full border px-5 font-bold"
++            style={{ borderColor: "var(--line)", background: "#fff" }}
++          >
++            {speaking ? (
++              <VolumeX className="h-5 w-5" aria-hidden />
++            ) : (
++              <Volume2 className="h-5 w-5" aria-hidden />
++            )}
++            {speaking ? t("stop") : t("listen_description")}
++          </button>
++
++          {variants.length > 1 ? (
++            <fieldset className="mt-6">
++              <legend className="eg-label">{t("choose_variant")}</legend>
++              <div className="flex flex-wrap gap-2">
++                {variants.map((v) => (
++                  <button
++                    key={v.id}
++                    type="button"
++                    onClick={() => {
++                      setVariantId(v.id);
++                      setQuantity(1);
++                      setDone(false);
++                    }}
++                    disabled={stockOf(v) === 0}
++                    aria-pressed={v.id === variantId}
++                    className="eg-chip min-h-12 disabled:opacity-40"
++                    style={{ padding: "10px 20px" }}
++                  >
++                    {v.title || v.sku}
++                  </button>
++                ))}
++              </div>
++            </fieldset>
++          ) : null}
++
++          <p
++            className="mt-5 text-sm font-bold"
++            style={{ color: stock > 0 ? "var(--emerald)" : "var(--danger)" }}
++          >
++            {stock === 0
++              ? t("out_of_stock")
++              : stock <= 5
++                ? t("only_left", { n: stock })
++                : t("in_stock")}
++          </p>
++
++          <div className="mt-5 flex flex-wrap items-center gap-4">
++            <div
++              className="flex items-center rounded-full border bg-white"
++              style={{ borderColor: "var(--line)" }}
++              role="group"
++              aria-label={t("quantity")}
++            >
++              <button
++                type="button"
++                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
++                className="grid h-12 w-12 place-items-center"
++                aria-label="-"
++              >
++                <Minus className="h-5 w-5" aria-hidden />
++              </button>
++              <span className="w-10 text-center text-lg font-extrabold" aria-live="polite">
++                {quantity}
++              </span>
++              <button
++                type="button"
++                onClick={() => setQuantity((q) => Math.min(Math.max(stock, 1), q + 1))}
++                className="grid h-12 w-12 place-items-center"
++                aria-label="+"
++              >
++                <Plus className="h-5 w-5" aria-hidden />
++              </button>
++            </div>
++            <button
++              type="button"
++              onClick={() => void add()}
++              disabled={busy || stock === 0 || !variant}
++              className="eg-gold-btn inline-flex min-h-14 flex-1 items-center justify-center gap-3 rounded-full px-8 text-base"
++            >
++              {busy ? (
++                <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
++              ) : done ? (
++                <Check className="h-5 w-5" aria-hidden />
++              ) : (
++                <ShoppingBag className="h-5 w-5" aria-hidden />
++              )}
++              {done ? t("added") : t("add_to_cart")}
++            </button>
++          </div>
++          {error ? (
++            <p
++              role="alert"
++              className="mt-3 text-sm font-semibold"
++              style={{ color: "var(--danger)" }}
++            >
++              {error}
++            </p>
++          ) : null}
++          {done ? (
++            <Link to="/shop/cart" className="mt-3 inline-block font-bold underline">
++              {t("nav_cart")} →
++            </Link>
++          ) : null}
++
++          {product.description || product.short_description ? (
++            <section className="mt-10 border-t pt-6" style={{ borderColor: "var(--line)" }}>
++              <h2 className="eg-display mb-2 text-xl font-bold">{t("description")}</h2>
++              <p className="whitespace-pre-line leading-relaxed" style={{ color: "#344054" }}>
++                {product.description || product.short_description}
++              </p>
++              {product.condition ? (
++                <p className="mt-3 text-sm">
++                  <b>{t("condition")}</b> : {product.condition}
++                </p>
++              ) : null}
++            </section>
++          ) : null}
++        </div>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/routes/shop.s.$slug.tsx b/src/routes/shop.s.$slug.tsx
+new file mode 100644
+index 0000000..30a0b3c
+--- /dev/null
++++ b/src/routes/shop.s.$slug.tsx
+@@ -0,0 +1,55 @@
++import { createFileRoute } from "@tanstack/react-router";
++import { useQuery } from "@tanstack/react-query";
++import { shopApi } from "@/modules/shop/api";
++import { initials } from "@/modules/shop/format";
++import { useShop } from "@/modules/shop/shop-context";
++import { ProductCard, ProductGridSkeleton } from "@/components/shop/ProductCard";
++
++export const Route = createFileRoute("/shop/s/$slug")({ component: StorePage });
++
++function StorePage() {
++  const { slug } = Route.useParams();
++  const { t } = useShop();
++  const query = useQuery({
++    queryKey: ["shop-store", slug],
++    queryFn: () => shopApi.store(slug),
++    retry: false,
++  });
++  const store = query.data?.store;
++  return (
++    <>
++      <section className="eg-hero">
++        <div className="eg-grid-bg" aria-hidden />
++        <div className="relative mx-auto flex max-w-7xl items-center gap-5 px-4 py-12 sm:px-6">
++          <span className="eg-mic eg-display h-20 w-20 text-3xl font-bold">
++            {initials(store?.name ?? "E")}
++          </span>
++          <div>
++            <p
++              className="text-xs font-bold uppercase tracking-[.2em]"
++              style={{ color: "var(--gold-2)" }}
++            >
++              {t("store_title")}
++            </p>
++            <h1 className="eg-display text-3xl font-bold sm:text-5xl">
++              {store?.name ?? (query.isError ? t("store_missing") : t("loading"))}
++            </h1>
++            {store?.description ? (
++              <p className="mt-2 max-w-2xl text-white/75">{store.description}</p>
++            ) : null}
++          </div>
++        </div>
++      </section>
++      <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
++        {query.isLoading ? <ProductGridSkeleton /> : null}
++        {query.data ? (
++          <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
++            {query.data.products.map((p, i) => (
++              <ProductCard key={p.id} product={p} index={i} />
++            ))}
++          </div>
++        ) : null}
++      </section>
++    </>
++  );
++}
+diff --git a/src/routes/shop.tsx b/src/routes/shop.tsx
+new file mode 100644
+index 0000000..d8e0d98
+--- /dev/null
++++ b/src/routes/shop.tsx
+@@ -0,0 +1,89 @@
++import { useEffect, useRef } from "react";
++import { createFileRoute, Outlet } from "@tanstack/react-router";
++import { ShopProvider, useShop } from "@/modules/shop/shop-context";
++import { isFullySupported } from "@/modules/shop/languages";
++import { ShopStyles, SHOP_FONT_LINKS } from "@/components/shop/ShopStyles";
++import { ShopBottomNav, ShopFooter, ShopHeader } from "@/components/shop/Chrome";
++import { VoiceAssistant, type VoiceAssistantHandle } from "@/components/shop/VoiceAssistant";
++
++export const Route = createFileRoute("/shop")({
++  head: () => ({
++    meta: [
++      { title: "ElooGo Marketplace — Achetez avec la voix" },
++      {
++        name: "description",
++        content:
++          "Des boutiques vérifiées en Afrique de l’Ouest, des prix clairs et un assistant vocal en français et en anglais.",
++      },
++      { name: "theme-color", content: "#0b1220" },
++    ],
++    links: SHOP_FONT_LINKS,
++  }),
++  component: ShopLayout,
++});
++
++function Frame() {
++  const { t, langCode } = useShop();
++  const voice = useRef<VoiceAssistantHandle>(null);
++  useEffect(() => {
++    const open = () => voice.current?.open();
++    window.addEventListener("shop:open-voice", open);
++    return () => window.removeEventListener("shop:open-voice", open);
++  }, []);
++  return (
++    <div className="eg">
++      <ShopStyles />
++      <a className="eg-skip" href="#main">
++        {t("skip")}
++      </a>
++      <ShopHeader />
++      {!isFullySupported(langCode) ? (
++        <div
++          role="status"
++          className="px-4 py-3 text-center text-sm font-semibold"
++          style={{ background: "var(--gold-soft)" }}
++        >
++          {t("lang_pending_title")} — {t("lang_pending_text")}
++        </div>
++      ) : null}
++      <main id="main" className="min-h-[60vh]">
++        <Outlet />
++      </main>
++      <ShopFooter />
++      <div className="hidden md:block">
++        <button
++          type="button"
++          onClick={() => voice.current?.open()}
++          className="eg-mic fixed bottom-6 right-6 z-40 h-16 w-16 shadow-2xl"
++          aria-label={t("hero_cta_voice")}
++        >
++          <span className="sr-only">{t("hero_cta_voice")}</span>
++          <svg
++            viewBox="0 0 24 24"
++            width="28"
++            height="28"
++            fill="none"
++            stroke="currentColor"
++            strokeWidth="2"
++            strokeLinecap="round"
++            strokeLinejoin="round"
++            aria-hidden
++          >
++            <rect x="9" y="2" width="6" height="12" rx="3" />
++            <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
++          </svg>
++        </button>
++      </div>
++      <ShopBottomNav onVoice={() => voice.current?.open()} />
++      <VoiceAssistant ref={voice} />
++    </div>
++  );
++}
++
++function ShopLayout() {
++  return (
++    <ShopProvider>
++      <Frame />
++    </ShopProvider>
++  );
++}
+-- 
+2.43.0
+
