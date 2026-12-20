@@ -13,7 +13,7 @@ export const Route = createFileRoute("/shop")({
       {
         name: "description",
         content:
-          "Des boutiques vérifiées en Afrique de l’Ouest, des prix clairs et un assistant vocal en français et en anglais.",
+          "Des boutiques sélectionnées, des prix clairs et un assistant vocal en français et en anglais.",
       },
       { name: "theme-color", content: "#0b1220" },
     ],
