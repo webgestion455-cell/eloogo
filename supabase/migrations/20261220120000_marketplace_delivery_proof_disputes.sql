@@ -74,6 +74,17 @@ revoke all on public.mp_delivery_codes, public.mp_delivery_confirmations, public
 -- No RLS policies on purpose: these tables are only reachable through the server API (service role),
 -- where buyer / seller / admin ownership is checked before any call.
 
+-- Atomic code consumption + delivery proof: a failed proof rolls back the code consumption too.
+create or replace function public.mp_confirm_delivery_code(
+  p_seller_order_id uuid, p_valid boolean, p_actor uuid)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $
+declare v_attempt jsonb;
+begin
+  v_attempt := public.mp_register_code_attempt(p_seller_order_id, p_valid, p_actor);
+  if v_attempt->>'result' <> 'ok' then return v_attempt; end if;
+  return public.mp_record_delivery_proof(p_seller_order_id, 'buyer_code', p_actor, 72);
+end $;
+
 -- Single-use code attempts (the code itself is derived server-side with an HMAC and never stored).
 create or replace function public.mp_register_code_attempt(p_seller_order_id uuid, p_valid boolean, p_actor uuid)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -267,9 +278,11 @@ end $$;
 
 revoke all on function public.mp_register_code_attempt(uuid, boolean, uuid), public.mp_record_delivery_proof(uuid, text, uuid, integer),
   public.mp_finalize_delivery(uuid, text), public.mp_finalize_due_deliveries(), public.mp_open_dispute(uuid, text, uuid, text, text),
-  public.mp_post_dispute_event(uuid, text, uuid, text, text, text, text), public.mp_resolve_dispute(uuid, uuid, text, text)
+  public.mp_post_dispute_event(uuid, text, uuid, text, text, text, text), public.mp_resolve_dispute(uuid, uuid, text, text),
+  public.mp_confirm_delivery_code(uuid, boolean, uuid)
   from public, anon, authenticated;
 grant execute on function public.mp_register_code_attempt(uuid, boolean, uuid), public.mp_record_delivery_proof(uuid, text, uuid, integer),
   public.mp_finalize_delivery(uuid, text), public.mp_finalize_due_deliveries(), public.mp_open_dispute(uuid, text, uuid, text, text),
-  public.mp_post_dispute_event(uuid, text, uuid, text, text, text, text), public.mp_resolve_dispute(uuid, uuid, text, text)
+  public.mp_post_dispute_event(uuid, text, uuid, text, text, text, text), public.mp_resolve_dispute(uuid, uuid, text, text),
+  public.mp_confirm_delivery_code(uuid, boolean, uuid)
   to service_role;
