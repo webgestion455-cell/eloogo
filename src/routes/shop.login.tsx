@@ -67,7 +67,9 @@ function LoginPage() {
         if (assurance.currentLevel !== "aal2" && assurance.nextLevel === "aal2") {
           const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
           if (factorsError) throw factorsError;
-          const factor = factors.totp.find((item) => item.status === "verified");
+          const factor =
+            factors.totp.find((item) => item.status === "verified") ??
+            factors.phone.find((item) => item.status === "verified");
           if (!factor) throw new Error("MFA_FACTOR_UNAVAILABLE");
           const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
             factorId: factor.id,
@@ -135,7 +137,7 @@ function LoginPage() {
         ) : (
           <div>
             <label className="eg-label" htmlFor="li-mfa">
-              {fr ? "Code de votre application d’authentification" : "Authenticator app code"}
+              {fr ? "Code de vérification à 6 chiffres" : "6-digit verification code"}
             </label>
             <input
               id="li-mfa"
