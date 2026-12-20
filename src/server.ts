@@ -211,6 +211,13 @@ export default {
       } catch (error) {
         console.error("[school-cron] scheduled task failed", error);
       }
+      try {
+        const { finalizeDueDeliveries } = await import("./modules/marketplace/delivery.service.server");
+        const released = await finalizeDueDeliveries();
+        if (released > 0) console.info(`[marketplace-delivery] released ${released} order(s) after the contest window`);
+      } catch (error) {
+        console.error("[marketplace-delivery] finalize failed", error);
+      }
     })());
   },
 };
