@@ -160,17 +160,20 @@ export async function getAdminDisputeCenter(request: Request) {
   ]);
   if (disputes.error || pendingWindow.error || held.error)
     throw new Error("MARKETPLACE_ADMIN_DATA_FAILED");
-  let heldMinor = 0n;
-  for (const row of held.data ?? [])
-    heldMinor +=
-      (row.direction === "credit" ? 1n : -1n) * BigInt(row.amount_minor as number | string);
+  const heldByCurrency = new Map<string, bigint>();
+  for (const row of held.data ?? []) {
+    const currency = String(row.currency ?? "XOF");
+    const delta = (row.direction === "credit" ? 1n : -1n) * BigInt(row.amount_minor as number | string);
+    heldByCurrency.set(currency, (heldByCurrency.get(currency) ?? 0n) + delta);
+  }
   const list = disputes.data ?? [];
   return {
     summary: {
       activeDisputes: list.filter((d: any) => ACTIVE.includes(d.status)).length,
       awaitingContestWindow: pendingWindow.count ?? 0,
-      heldFundsMinor: heldMinor.toString(),
-      currency: "XOF",
+      heldFundsByCurrency: Object.fromEntries(
+        [...heldByCurrency.entries()].map(([currency, amount]) => [currency, amount.toString()]),
+      ),
     },
     disputes: list,
   };
