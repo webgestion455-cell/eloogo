@@ -13,11 +13,13 @@ function resolveReturnStatus(value: unknown): PaymentReturnStatus {
   return "pending";
 }
 
+const MARKETPLACE_ORIGIN = "https://marketplace.eloogo.app";
+
 function redirectToDestination(origin: string, path: string, status: PaymentReturnStatus, transactionId?: string | null) {
   const destination = new URL(path, origin);
   destination.searchParams.set("payment_status", status);
   destination.searchParams.set("payment_provider", "fedapay");
-  if (transactionId && /^\\d{1,20}$/.test(transactionId)) destination.searchParams.set("payment_reference", transactionId);
+  if (transactionId && /^\d{1,20}$/.test(transactionId)) destination.searchParams.set("payment_reference", transactionId);
   return Response.redirect(destination.toString(), 302);
 }
 
@@ -32,7 +34,7 @@ export const Route = createFileRoute("/api/public/fedapay-return")({
         const rawId = url.searchParams.get("id") ?? url.searchParams.get("transaction_id") ?? url.searchParams.get("transactionId");
         const key = process.env["FEDAPAY_SECRET_KEY"];
         let returnStatus: PaymentReturnStatus = resolveReturnStatus(url.searchParams.get("status"));
-        let transactionId: string | null = rawId && /^\\d{1,20}$/.test(rawId) ? rawId : null;
+        let transactionId: string | null = rawId && /^\d{1,20}$/.test(rawId) ? rawId : null;
 
         // The provider lookup is authoritative. A browser-supplied status never marks a
         // payment successful; signed webhooks remain responsible for settlement.
@@ -61,7 +63,7 @@ export const Route = createFileRoute("/api/public/fedapay-return")({
         }
 
         if (marketplaceOrder && /^EGM-[0-9]{6}-[A-F0-9]{10}$/.test(marketplaceOrder)) {
-          return redirectToDestination(origin, `/marketplace/orders/${encodeURIComponent(marketplaceOrder)}?payment_return=1`, returnStatus, transactionId);
+          return redirectToDestination(MARKETPLACE_ORIGIN, `/orders/${encodeURIComponent(marketplaceOrder)}?payment_return=1`, returnStatus, transactionId);
         }
         if (retryTo) return redirectToDestination(origin, retryTo, returnStatus, transactionId);
 
