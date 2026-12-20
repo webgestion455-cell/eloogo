@@ -13,7 +13,7 @@ bunx prettier --write \
   src/routes/shop.seller.delivery.tsx \
   src/server.ts
 
-bunx eslint \
+bunx eslint --fix \
   src/components/shop/DeliveryPanel.tsx \
   src/modules/marketplace/delivery-code.ts \
   src/modules/marketplace/delivery-code.test.ts \
@@ -21,7 +21,7 @@ bunx eslint \
   src/routes/shop.login.tsx \
   src/routes/shop.seller.delivery.tsx
 
-bunx eslint --rule '{"@typescript-eslint/no-explicit-any":"off"}' \
+bunx eslint --fix --rule '{"@typescript-eslint/no-explicit-any":"off"}' \
   src/modules/marketplace/admin.service.server.ts \
   src/modules/marketplace/delivery.service.server.ts \
   src/modules/marketplace/disputes.service.server.ts \
