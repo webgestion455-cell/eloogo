@@ -145,13 +145,13 @@ end $$;
 -- Atomic code consumption + delivery proof: a failed proof rolls back the code consumption too.
 create or replace function public.mp_confirm_delivery_code(
   p_seller_order_id uuid, p_valid boolean, p_actor uuid)
-returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $fn$
 declare v_attempt jsonb;
 begin
   v_attempt := public.mp_register_code_attempt(p_seller_order_id, p_valid, p_actor);
   if v_attempt->>'result' <> 'ok' then return v_attempt; end if;
   return public.mp_record_delivery_proof(p_seller_order_id, 'buyer_code', p_actor, 72);
-end $;
+end $fn$;
 
 create or replace function public.mp_finalize_delivery(p_seller_order_id uuid, p_method text)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
