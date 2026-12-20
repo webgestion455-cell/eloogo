@@ -70,7 +70,10 @@ function AdminDisputes() {
     {
       icon: Lock,
       label: fr ? "Fonds bloqués (internes)" : "Funds on hold (internal)",
-      value: formatMoney(data.summary.heldFundsMinor, data.summary.currency, locale),
+      value:
+        Object.entries(data.summary.heldFundsByCurrency)
+          .map(([currency, amount]) => formatMoney(amount, currency, locale))
+          .join(" · ") || formatMoney(0, "XOF", locale),
     },
   ];
   return (
