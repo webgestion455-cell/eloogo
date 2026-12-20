@@ -160,23 +160,16 @@ export async function verifyDeliveryCode(request: Request, input: unknown) {
   const secret = codeSecret();
   if (!secret) throw new Error("MARKETPLACE_DELIVERY_CODE_NOT_CONFIGURED");
   const valid = safeEqual(v.code, await deriveDeliveryCode(secret, v.sellerOrderId));
-  const { data: attempt, error: attemptError } = await db.rpc("mp_register_code_attempt", {
+  const { data, error: proofError } = await db.rpc("mp_confirm_delivery_code", {
     p_seller_order_id: v.sellerOrderId,
     p_valid: valid,
     p_actor: userId,
   });
-  if (attemptError) throw new Error("MARKETPLACE_DELIVERY_OPERATION_FAILED");
-  const result = (attempt as any)?.result as string;
+  if (proofError) throw mapRpcError(proofError.message);
+  const result = (data as any)?.result as string | undefined;
   if (result === "already_used") throw new Error("MARKETPLACE_DELIVERY_CODE_ALREADY_USED");
   if (result === "locked") throw new Error("MARKETPLACE_DELIVERY_CODE_LOCKED");
-  if (result !== "ok") throw new Error("MARKETPLACE_DELIVERY_CODE_INVALID");
-  const { data, error: proofError } = await db.rpc("mp_record_delivery_proof", {
-    p_seller_order_id: v.sellerOrderId,
-    p_method: "buyer_code",
-    p_actor: userId,
-    p_contest_hours: CONTEST_WINDOW_HOURS,
-  });
-  if (proofError) throw mapRpcError(proofError.message);
+  if (result === "invalid") throw new Error("MARKETPLACE_DELIVERY_CODE_INVALID");
   return data;
 }
 
